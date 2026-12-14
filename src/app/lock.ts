@@ -1,4 +1,5 @@
 /** When the app locks, and which screen is in front. */
+import { AppState as Activity } from 'react-native'
 import { create } from 'zustand'
 import { callInProgress, lock as signOut } from '../../chat-front/src/chat/client'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
@@ -77,6 +78,8 @@ export function signedIn(next: 'setup' | 'main', pin?: boolean): void {
   touched()
   cover(false)
   useApp.setState({ screen: next, notice: null, ...(pin === undefined ? {} : { pin }) })
+  // Left while the sign-in was still working: lock at once.
+  if (Activity.currentState === 'background') leave()
 }
 
 let started = false
