@@ -2,10 +2,13 @@ import 'react-native-url-polyfill/auto'
 import debug from 'debug'
 import { install } from 'react-native-quick-crypto'
 import { registerGlobals } from 'react-native-webrtc'
+import { keepAddresses } from './fetch'
 import { Utf8Decoder } from './textDecoder'
 import './browser'
 import './socket'
 
+// Signed file addresses must reach the storage as they are (fetch.ts).
+globalThis.fetch = keepAddresses(globalThis.fetch)
 // WebCrypto (`crypto.subtle`, `crypto.getRandomValues`) for the shared sources.
 install()
 // RTCPeerConnection, MediaStream and navigator.mediaDevices for calls.
