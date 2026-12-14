@@ -1,0 +1,27 @@
+[package]
+name = "chat_opaque"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The versions and the cipher suite are those of @serenity-kit/opaque 1.1.0, which the web page uses.
+[dependencies]
+opaque-ke = { version = "4.0.0", features = ["argon2"] }
+argon2 = "0.5"
+rand = "0.8.5"
+getrandom = "0.2"
+base64 = "0.22.1"
+generic-array = "=0.14.7"
+sha2 = "0.10.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jni = "0.21"
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "unwind"
+strip = true

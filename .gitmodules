@@ -1,0 +1,3 @@
+[submodule "chat-front"]
+	path = chat-front
+	url = https://github.com/Victor-Go/chat-front.git

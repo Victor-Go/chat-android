@@ -1,0 +1,91 @@
+// One command to run the app (VS Code: F5). Uses a connected phone if there is one, else opens the Android emulator, then
+// builds and installs the debug app, starts the bundler in this terminal and opens the app.
+//   node scripts/dev.mjs
+// The tools are taken from ANDROID_HOME and JAVA_HOME, else from the usual places. AVD names the emulator to open.
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const windows = process.platform === 'win32'
+const exe = windows ? '.exe' : ''
+const first = (paths, what) => {
+  const found = paths.find((p) => p && existsSync(p))
+  if (!found) throw new Error(`${what} not found; set it in the environment`)
+  return found
+}
+const jdksIn = (dir) => (existsSync(dir) ? readdirSync(dir).map((n) => join(dir, n)) : [])
+
+const sdk = first(
+  [process.env.ANDROID_HOME, join(homedir(), 'dev-tools', 'android-sdk'), join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk'), join(homedir(), 'Android', 'Sdk')],
+  'The Android SDK (ANDROID_HOME)',
+)
+const java = first([process.env.JAVA_HOME, ...jdksIn(join(homedir(), 'dev-tools', 'jdk'))], 'JDK 17 (JAVA_HOME)')
+const env = {
+  ...process.env,
+  ANDROID_HOME: sdk,
+  JAVA_HOME: java,
+}
+const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
+env[pathKey] = [join(homedir(), '.cargo', 'bin'), env[pathKey]].join(delimiter)
+
+const adb = join(sdk, 'platform-tools', 'adb' + exe)
+const emulator = join(sdk, 'emulator', 'emulator' + exe)
+const run = (...args) => execFileSync(adb, args, { encoding: 'utf8' }).trim()
+const devices = () => run('devices').split('\n').slice(1).filter((l) => /\tdevice$/.test(l.trim())).map((l) => l.split('\t')[0])
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// Only a phone on USB or an emulator of this SDK: other Android players on the computer (which also answer adb) are left alone.
+const native = (d) => {
+  if (!d.startsWith('emulator-')) return !d.includes(':')
+  try {
+    return run('-s', d, 'emu', 'avd', 'name').length > 0
+  } catch {
+    return false
+  }
+}
+const usable = () => devices().filter(native)
+let device = usable().find((d) => !d.startsWith('emulator-')) ?? usable()[0]
+if (!device) {
+  const avd = process.env.AVD ?? execFileSync(emulator, ['-list-avds'], { encoding: 'utf8' }).trim().split(/\r?\n/)[0]
+  if (!avd) throw new Error('No emulator is set up: create one with avdmanager')
+  console.log(`Opening the emulator ${avd} …`)
+  // Its own process, so that it stays open when this one stops. -allow-host-audio: the computer's microphone for call tests.
+  spawn(emulator, ['-avd', avd, '-allow-host-audio'], { env, detached: true, stdio: 'ignore' }).unref()
+  for (let i = 0; !(device = usable()[0]); i++) {
+    if (i > 120) throw new Error('The emulator did not appear')
+    await sleep(1000)
+  }
+}
+env.ANDROID_SERIAL = device
+process.env.ANDROID_SERIAL = device
+console.log(`Device: ${device}. Waiting for it to be ready …`)
+for (let i = 0; run('shell', 'getprop', 'sys.boot_completed') !== '1'; i++) {
+  if (i > 180) throw new Error('The device did not finish starting')
+  await sleep(1000)
+}
+
+const abi = run('shell', 'getprop', 'ro.product.cpu.abi')
+console.log(`Building and installing the app (${abi}); the first time takes a few minutes …`)
+const gradle = join(root, 'android', windows ? 'gradlew.bat' : 'gradlew')
+const task = ['installDebug', `-PreactNativeArchitectures=${abi}`]
+// A .bat file needs the command interpreter.
+const [command, args] = windows ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', gradle, ...task]] : [gradle, task]
+execFileSync(command, args, { cwd: join(root, 'android'), env, stdio: 'inherit' })
+
+const bundlerUp = () => fetch('http://localhost:8081/status').then((r) => r.ok, () => false)
+if (await bundlerUp()) console.log('A bundler is already running; using it.')
+else {
+  console.log('Starting the bundler (Ctrl+C or Shift+F5 stops it) …')
+  spawn(process.execPath, [join(root, 'node_modules', 'react-native', 'cli.js'), 'start'], { cwd: root, env, stdio: 'inherit' })
+  for (let i = 0; !(await bundlerUp()); i++) {
+    if (i > 60) throw new Error('The bundler did not start')
+    await sleep(1000)
+  }
+}
+run('reverse', 'tcp:8081', 'tcp:8081')
+run('shell', 'am', 'force-stop', 'com.victorgo.chat')
+run('shell', 'am', 'start', '-n', 'com.victorgo.chat/.MainActivity')
+console.log('The app is open on the device.')

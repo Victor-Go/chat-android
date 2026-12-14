@@ -1,0 +1,5 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": { "lib": ["ES2023", "DOM"], "allowImportingTsExtensions": true, "noEmit": true, "types": ["node"], "resolveJsonModule": true },
+  "include": ["src/env.d.ts", "src/**/*.ts", "src/**/*.tsx"]
+}

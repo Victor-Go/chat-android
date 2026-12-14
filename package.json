@@ -1,0 +1,43 @@
+{
+  "name": "chat-android",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "start": "react-native start",
+    "rust": "node scripts/build-rust.mjs",
+    "interop": "node scripts/opaque-interop.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "@scure/base": "2.4.0",
+    "react": "19.3.0",
+    "react-native": "0.89.0",
+    "react-native-nitro-modules": "0.36.5",
+    "react-native-quick-base64": "3.0.3",
+    "react-native-quick-crypto": "1.1.11",
+    "react-native-safe-area-context": "^5.5.2",
+    "react-native-webrtc": "155.0.2",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "21.1.2",
+    "@react-native/babel-preset": "0.89.0",
+    "@react-native/community-cli-plugin": "0.89.0",
+    "@react-native/metro-config": "0.89.0",
+    "@react-native/typescript-config": "0.89.0",
+    "@serenity-kit/opaque": "^1.1.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.2.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">= 22.11.0"
+  }
+}
