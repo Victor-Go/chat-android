@@ -38,6 +38,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - run: npm ci
+      - name: Test data from the web code (the type check reads it)
+        run: node scripts/device-test.mjs --vectors-only
       - run: npm run typecheck
       - name: OPAQUE, native and web
         run: npm run interop
