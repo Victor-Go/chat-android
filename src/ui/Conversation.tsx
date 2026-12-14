@@ -1,0 +1,380 @@
+/** One chat: the messages, what can be done with them, and the composer. */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FlatList, Image, Modal, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import {
+  addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
+} from '../../chat-front/src/chat/client'
+import { OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
+import { dayKey, formatClock, formatDay } from '../../chat-front/src/chat/format'
+import { isPicture, drawSize } from '../../chat-front/src/chat/image'
+import { errorOf } from '../../chat-front/src/chat/i18nApp'
+import { splitLinks } from '../../chat-front/src/chat/links'
+import { applyMention, mentionQuery, suggest } from '../../chat-front/src/chat/mentions'
+import { cardStatus, officialText, parseCard } from '../../chat-front/src/chat/official'
+import { splitBlocks, splitBold } from '../../chat-front/src/chat/richText'
+import { canDelete, DELETE_MAX, deletionOff, moderatesGroup } from '../../chat-front/src/chat/selection'
+import { contactLabel, nameText, useChat, type Msg } from '../../chat-front/src/chat/store'
+import { useLang } from '../../chat-front/src/chat/useChat'
+import { stopVoice, usePlayingVoice } from '../../chat-front/src/chat/voicePlayer'
+import { formatDuration } from '../../chat-front/src/chat/voice'
+import { touched } from '../app/lock'
+import { useWords } from '../app/words'
+import { Media, Shell } from '../native'
+import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, s, Sheet, TitleBadge, toast } from './kit'
+import { record, type Recording } from './recorder'
+import { ContactInfo, GroupInfo } from './Details'
+
+const noMessages: Msg[] = []
+
+function Body({ text, onLink }: { text: string; onLink: (url: string) => void }) {
+  return (
+    <>
+      {splitBlocks(text).map((block, i) => (
+        <Text key={i} style={[{ fontSize: 16, color: C.text }, block.quote && { color: C.dim, fontStyle: 'italic' }]}>
+          {block.quote ? '❝ ' : ''}
+          {splitBold(block.text).map((piece, j) => (
+            <Text key={j} style={piece.bold ? { fontWeight: '700' } : undefined}>
+              {splitLinks(piece.text).map((part, k) =>
+                part.href ? (
+                  <Text key={k} style={{ color: C.accent, textDecorationLine: 'underline' }} onPress={() => onLink(part.href as string)}>
+                    {part.text}
+                  </Text>
+                ) : (
+                  part.text
+                ),
+              )}
+            </Text>
+          ))}
+        </Text>
+      ))}
+    </>
+  )
+}
+
+function Picture({ conv, msg, onOpen }: { conv: string; msg: Msg; onOpen: () => void }) {
+  const [uri, setUri] = useState<string | null | undefined>(undefined)
+  const image = msg.payload?.k === 'image' ? msg.payload.image : null
+  const { a } = useLang()
+  useEffect(() => {
+    let live = true
+    void imageUrl(conv, msg).then((u) => live && setUri(u))
+    return () => {
+      live = false
+    }
+  }, [conv, msg.id])
+  const size = drawSize(image?.w ?? 1, image?.h ?? 1)
+  return (
+    <Pressable onPress={onOpen} style={{ width: size.w, height: size.h, borderRadius: 8, backgroundColor: C.line, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {uri ? <Image source={{ uri }} style={{ width: size.w, height: size.h }} /> : <Text style={s.hint}>{uri === null ? a.imageFailed : a.loading}</Text>}
+    </Pressable>
+  )
+}
+
+function Official({ msg }: { msg: Msg }) {
+  const { a, lang } = useLang()
+  const skew = useChat((st) => st.clockSkew)
+  const [state, setState] = useState<'' | 'busy' | 'asked'>('')
+  const said = officialText(a, msg.kind, msg.data)
+  const card = msg.kind === 'card' ? parseCard(msg.data) : null
+  const status = card ? cardStatus(card, Date.now(), skew) : null
+  return (
+    <View style={[s.group, { padding: 12, margin: 8, gap: 6, alignItems: 'center' }]}>
+      <Avatar userId={OFFICIAL_ID} size={22} />
+      {said !== null ? <Text style={s.rowText}>{said}</Text> : null}
+      {said === null && !card ? <Text style={s.rowText}>{a.officialUnknown}</Text> : null}
+      {card ? (
+        <>
+          <Text style={s.title}>{a.cardTitle}</Text>
+          <Text style={s.rowText}>{a.cardFor(nameText(card.subjectHandle, card.subjectAliased))}</Text>
+          <Text style={s.hint}>
+            {status === 'active' ? a.cardExpires(new Date(card.expiresAt).toLocaleDateString()) : status === 'revoked' ? (a.cardRevoked[card.reason] ?? a.cardState.revoked) : a.cardState[status as string]}
+          </Text>
+          {status === 'active' ? (
+            <Button
+              title={state === 'asked' ? a.addContactDone : a.cardUse}
+              busy={state === 'busy'}
+              disabled={state === 'asked'}
+              onPress={() => {
+                setState('busy')
+                requestViaCard(msg, () => undefined).then(
+                  () => setState('asked'),
+                  (e) => {
+                    setState('')
+                    toast(errorOf(a, e))
+                  },
+                )
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
+      <Text style={s.hint}>{formatClock(msg.time, lang)}</Text>
+    </View>
+  )
+}
+
+export function Conversation({ conv }: { conv: string }) {
+  const { a, lang } = useLang()
+  const w = useWords()
+  const { width, height } = useWindowDimensions()
+  const contact = useChat((st) => st.contacts.find((c) => c.convId === conv))
+  const group = useChat((st) => st.groups.find((g) => g.id === conv))
+  const official = useChat((st) => st.official === conv)
+  const messages = useChat((st) => st.messages[conv] ?? noMessages)
+  const more = useChat((st) => st.olderMore[conv])
+  const reads = useChat((st) => st.reads[conv] ?? 0)
+  const { me, permissions, account, messageMaxChars, voiceMaxSec, retentionDays, filesOff } = useChat()
+  const playing = usePlayingVoice()
+  const [text, setText] = useState(() => useChat.getState().drafts[conv] ?? '')
+  const [caret, setCaret] = useState(0)
+  const [menu, setMenu] = useState<Msg | null>(null)
+  const [picked, setPicked] = useState<number[] | null>(null)
+  const [info, setInfo] = useState(false)
+  const [viewing, setViewing] = useState<string | null>(null)
+  const [recording, setRecording] = useState<Recording | null>(null)
+  const [seconds, setSeconds] = useState(0)
+  const [sendingVoice, setSendingVoice] = useState(false)
+  const recordingRef = useRef<Recording | null>(null)
+  recordingRef.current = recording
+
+  useEffect(
+    () => () => {
+      recordingRef.current?.cancel()
+      stopVoice()
+    },
+    [conv],
+  )
+  useEffect(() => {
+    if (!recording) return
+    const t = setInterval(() => {
+      setSeconds(Math.floor(recording.elapsedMs() / 1000))
+      if (recording.elapsedMs() >= voiceMaxSec * 1000) void finishRecording(recording)
+    }, 250)
+    return () => clearInterval(t)
+  }, [recording])
+
+  const moderator = moderatesGroup(group, me?.userId ?? '', permissions)
+  const noDelete = deletionOff(group, me)
+  const muted = !!group && !moderator && me?.role !== 'admin' && (group.muted || group.mutedUsers?.includes(me?.userId ?? ''))
+  const cannotWrite = official || !!contact?.deleted || (!!contact && !contact.key) || muted
+  const list = useMemo(() => [...messages].reverse(), [messages])
+  const names = useMemo(() => new Map((group?.members ?? []).map((g) => [g.userId, g])), [group])
+  const title = official ? a.officialTitle : group ? group.name : contact ? contactLabel(contact) : ''
+
+  const typed = (value: string) => {
+    touched()
+    const next = value.slice(0, messageMaxChars)
+    setText(next)
+    useChat.setState((st) => ({ drafts: { ...st.drafts, [conv]: next } }))
+  }
+  const send = () => {
+    const body = text
+    if (!body.trim()) return
+    typed('')
+    attempt(() => sendText(conv, body))
+  }
+  const openLink = async (url: string) => {
+    if (await confirm({ title: a.linkTitle, body: `${a.linkWarn}\n\n${url}`, yes: a.linkOpen })) void Shell.openLink(url)
+  }
+  const pick = async () => {
+    const file = await Media.pick()
+    if (!file) return
+    if (!isPicture(file)) return toast(a.imageUnreadable)
+    if (await confirm({ title: a.imageConfirmTitle, yes: a.imageConfirmSend })) attempt(() => sendImage(conv, file as unknown as Blob))
+    else Media.release()
+  }
+  async function finishRecording(r: Recording) {
+    setRecording(null)
+    setSendingVoice(true)
+    try {
+      const { mp3, ms } = await r.finish()
+      if (ms < 500) return toast(a.voiceTooShort)
+      await sendVoice(conv, mp3, ms)
+    } catch (e) {
+      toast(errorOf(a, e))
+    } finally {
+      setSendingVoice(false)
+    }
+  }
+  const startRecording = async () => {
+    stopVoice()
+    const r = await record(voiceMaxSec)
+    if (!r) return toast(a.voiceDenied)
+    setSeconds(0)
+    setRecording(r)
+  }
+
+  const remove = async (seqs: number[]) => {
+    if (!(await confirm({ title: a.deleteTitle, body: `${a.deleteBody(seqs.length)}\n${a.deleteWarn}`, yes: a.deleteConfirm, danger: true }))) return
+    setPicked(null)
+    attempt(() => deleteMessages(conv, seqs))
+  }
+  const toggle = (msg: Msg) => setPicked((p) => (!p ? p : p.includes(msg.seq) ? p.filter((x) => x !== msg.seq) : p.length < DELETE_MAX ? [...p, msg.seq] : p))
+
+  const bubble = (msg: Msg) => {
+    const p = msg.payload
+    if (msg.deleted) return <Text style={s.hint}>{a.messageDeleted}</Text>
+    if (!p) return <Text style={s.hint}>{msg.lost === 'destroyed' ? a.undecryptable : a.unverified}</Text>
+    if (p.k === 'text') return <Body text={p.text} onLink={(u) => void openLink(u)} />
+    if (p.k === 'voice') {
+      const on = playing?.includes(msg.id)
+      return (
+        <Pressable onPress={() => (on ? stopVoice() : attempt(() => playVoiceMessage(conv, msg)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 130 }}>
+          <Text style={{ fontSize: 20, color: C.accent }}>{on ? '■' : '▶'}</Text>
+          <Text style={s.rowText}>{a.voiceShort} {formatDuration(p.voice.ms)}</Text>
+        </Pressable>
+      )
+    }
+    if (p.k === 'image') return <Picture conv={conv} msg={msg} onOpen={() => void fullImageUrl(conv, msg).then((u) => (u ? setViewing(u) : toast(a.imageFailed)))} />
+    const c = p.call
+    const label =
+      c.outcome === 'answered' ? a.callRecord.answered(formatDuration(c.sec * 1000)) : c.outcome === 'noanswer' ? (msg.mine ? a.callRecord.noAnswer : a.callRecord.missed) : c.outcome === 'cancelled' ? (msg.mine ? a.callRecord.cancelled : a.callRecord.missed) : c.outcome === 'declined' ? (msg.mine ? a.callRecord.declinedByThem : a.callRecord.declinedByMe) : a.callRecord.failed
+    return <Text style={s.rowText}>📞 {label}</Text>
+  }
+
+  const item = ({ item: msg, index }: { item: Msg; index: number }) => {
+    const older = list[index + 1]
+    const day = !older || dayKey(older.time) !== dayKey(msg.time)
+    const member = names.get(msg.senderId)
+    const chosen = picked?.includes(msg.seq)
+    return (
+      <View>
+        {day ? <Text style={[s.hint, { textAlign: 'center', marginVertical: 8 }]}>{formatDay(msg.time, Date.now(), lang, { today: a.today, yesterday: a.yesterday })}</Text> : null}
+        {msg.kind ? (
+          <Official msg={msg} />
+        ) : (
+          <Pressable
+            onPress={() => (picked ? toggle(msg) : msg.status === 'failed' ? attempt(() => resendMessage(conv, msg.id)) : undefined)}
+            onLongPress={() => (picked ? toggle(msg) : setMenu(msg))}
+            style={{ flexDirection: 'row', justifyContent: msg.mine ? 'flex-end' : 'flex-start', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chosen ? C.line : 'transparent', gap: 6 }}
+          >
+            {group && !msg.mine ? <Avatar userId={msg.senderId} size={30} role={msg.role} /> : null}
+            <View style={{ maxWidth: width * 0.76 }}>
+              {group && !msg.mine ? (
+                <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+                  <Text style={s.hint}>{member ? contactLabel({ ...member, nick: useChat.getState().contacts.find((c) => c.userId === msg.senderId)?.nick }) : ''}</Text>
+                  <TitleBadge userId={msg.senderId} role={msg.role} />
+                </View>
+              ) : null}
+              <View style={{ backgroundColor: msg.mine ? C.mine : C.theirs, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 7 }}>{bubble(msg)}</View>
+              <Text style={[s.hint, { fontSize: 11, textAlign: msg.mine ? 'right' : 'left' }, msg.status === 'failed' && { color: C.danger }]}>
+                {formatClock(msg.time, lang)}
+                {msg.mine && !msg.deleted ? ` · ${msg.status === 'sending' ? a.sending : msg.status === 'failed' ? `${a.failed} ${a.resend}` : contact && reads >= msg.seq ? a.readLabel : a.sentLabel}` : ''}
+              </Text>
+            </View>
+          </Pressable>
+        )}
+      </View>
+    )
+  }
+
+  const query = group ? mentionQuery(text, caret) : null
+  const suggestions = query ? suggest((group?.members ?? []).filter((g) => g.userId !== me?.userId).map((g) => g.handle), query.query) : []
+
+  return (
+    <View style={s.screen}>
+      {picked ? (
+        <Header title={a.selectedCount(picked.length)} back={() => setPicked(null)}>
+          <HeaderButton title={a.deleteSelected} onPress={() => picked.length && void remove(picked)} />
+        </Header>
+      ) : (
+        <Header
+          back={() => void openConversation(null)}
+          title={
+            <Pressable onPress={() => (contact || group) && setInfo(true)}>
+              <Name text={title} style={s.title} />
+              {group ? <Text style={s.hint}>{a.memberCount(group.members.length)}</Text> : null}
+            </Pressable>
+          }
+        >
+          {contact && !contact.deleted && contact.key && account.canCall ? <HeaderButton title="📞" onPress={() => attempt(() => startCall(contact.userId))} /> : null}
+          {contact || group ? <HeaderButton title="ⓘ" onPress={() => setInfo(true)} /> : null}
+        </Header>
+      )}
+      <FlatList
+        inverted
+        data={list}
+        renderItem={item}
+        keyExtractor={(x) => `${x.senderId}.${x.id}.${x.seq}`}
+        keyboardShouldPersistTaps="handled"
+        ListFooterComponent={
+          <View style={{ padding: 10 }}>
+            {more ? <Button title={a.loadOlder} kind="plain" onPress={() => attempt(() => loadOlder(conv))} /> : null}
+            <Text style={[s.hint, { textAlign: 'center' }]}>{official ? a.officialNote : a.retentionTop(retentionDays)}</Text>
+          </View>
+        }
+      />
+      {suggestions.length && query ? (
+        <View style={s.group}>
+          {suggestions.map((handle) => (
+            <Pressable key={handle} style={s.row} onPress={() => typed(applyMention(text, caret, query.start, handle).text)}>
+              <Text style={s.rowText}>@{handle}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {cannotWrite ? (
+        <Text style={[s.hint, { textAlign: 'center', padding: 14 }]}>
+          {official ? a.officialReadonly : contact?.deleted ? a.contactDeleted : muted ? (group?.muted ? a.mutedAllNote : a.mutedNote) : a.keyMissingHint}
+        </Text>
+      ) : recording ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, backgroundColor: C.card }}>
+          <Button title={a.voiceCancel} kind="plain" onPress={() => { recording.cancel(); setRecording(null) }} />
+          <Text style={{ flex: 1, textAlign: 'center', color: C.danger }}>● {a.voiceRecording} {formatDuration(seconds * 1000)}</Text>
+          <Button title={a.send} onPress={() => void finishRecording(recording)} />
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, backgroundColor: C.card }}>
+          {!filesOff ? <HeaderButton title="🖼" onPress={() => void pick()} /> : null}
+          {!filesOff ? <HeaderButton title={sendingVoice ? '…' : '🎤'} onPress={() => !sendingVoice && void startRecording()} /> : null}
+          <TextInput
+            value={text}
+            onChangeText={typed}
+            onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
+            placeholder={a.placeholder}
+            placeholderTextColor={C.dim}
+            multiline
+            autoComplete="off"
+            importantForAutofill="no"
+            style={[s.input, { flex: 1, maxHeight: 120, backgroundColor: C.bg }]}
+          />
+          <HeaderButton title={a.send} onPress={send} />
+        </View>
+      )}
+
+      <Sheet visible={!!menu} onClose={() => setMenu(null)}>
+        {menu?.payload?.k === 'text' && !menu.deleted ? (
+          <Button title={w.copy} kind="plain" onPress={() => { Shell.copy((menu.payload as { text: string }).text); setMenu(null); toast(w.copied) }} />
+        ) : null}
+        {menu?.payload && menu.payload.k !== 'call' && !menu.deleted && menu.status === 'sent' ? (
+          <Button
+            title={a.favorite}
+            kind="plain"
+            onPress={() => {
+              const msg = menu
+              setMenu(null)
+              const from = msg.mine ? (me?.handle ?? '') : (names.get(msg.senderId)?.handle ?? contact?.handle ?? '')
+              attempt(() => addFavorite(conv, msg, from))
+            }}
+          />
+        ) : null}
+        {menu && canDelete(menu, moderator, noDelete) ? (
+          <>
+            <Button title={a.deleteConfirm} kind="plain" onPress={() => { const seq = menu.seq; setMenu(null); void remove([seq]) }} />
+            <Button title={a.deleteSelected + '…'} kind="plain" onPress={() => { setPicked([menu.seq]); setMenu(null) }} />
+          </>
+        ) : null}
+        <Button title={a.cancel} kind="plain" onPress={() => setMenu(null)} />
+      </Sheet>
+
+      <Modal visible={!!viewing} transparent onRequestClose={() => setViewing(null)}>
+        <Pressable style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }} onPress={() => setViewing(null)}>
+          {viewing ? <Image source={{ uri: viewing }} resizeMode="contain" style={{ width, height }} /> : null}
+        </Pressable>
+      </Modal>
+
+      {info && contact ? <ContactInfo userId={contact.userId} onClose={() => setInfo(false)} /> : null}
+      {info && group ? <GroupInfo gid={group.id} onClose={() => setInfo(false)} /> : null}
+    </View>
+  )
+}

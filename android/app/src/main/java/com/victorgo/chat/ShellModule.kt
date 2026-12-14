@@ -1,0 +1,104 @@
+package com.victorgo.chat
+
+import android.app.Activity
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+
+/**
+ * Tells the app when it must lock: the screen went off, or the app left the foreground ("chatLeft"), and came back ("chatBack"). A
+ * system screen the app opened itself (a picker) does not count as leaving.
+ */
+class ShellModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context), LifecycleEventListener {
+  override fun getName() = "ChatShell"
+
+  private val screen =
+      object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, intent: Intent?) {
+          // The proximity sensor darkening the screen does not send this: only a real screen off does.
+          context.emitDeviceEvent("chatScreenOff", null)
+        }
+      }
+
+  private val app = context.applicationContext as Application
+
+  /** The activity is no longer visible. A permission question only pauses it, so that never gets here. */
+  private val activities =
+      object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStopped(activity: Activity) {
+          if (!activity.isChangingConfigurations && !Outside.open) context.emitDeviceEvent("chatLeft", null)
+        }
+        override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+      }
+
+  // Registered as the module is made (the app asks for it as it starts), not in initialize(), which a legacy module may never get.
+  init {
+    context.addLifecycleEventListener(this)
+    context.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
+    app.registerActivityLifecycleCallbacks(activities)
+  }
+
+  override fun invalidate() {
+    context.removeLifecycleEventListener(this)
+    context.unregisterReceiver(screen)
+    app.unregisterActivityLifecycleCallbacks(activities)
+    super.invalidate()
+  }
+
+  override fun onHostResume() {
+    Outside.open = false
+    context.emitDeviceEvent("chatBack", null)
+  }
+
+  override fun onHostPause() {}
+
+  override fun onHostDestroy() {}
+
+  @ReactMethod
+  fun openLink(url: String, promise: Promise) {
+    if (!url.startsWith("https://") && !url.startsWith("http://")) return promise.resolve(false)
+    try {
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun copy(text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("", text))
+  }
+
+  /** Milliseconds since the phone started, sleep included: an idle time that no clock change can move. */
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun elapsed(): Double = SystemClock.elapsedRealtime().toDouble()
+
+  @ReactMethod
+  fun background() {
+    context.currentActivity?.moveTaskToBack(true)
+  }
+}
+
+/** Set while a system screen this app opened is in front. */
+object Outside {
+  @Volatile var open = false
+}

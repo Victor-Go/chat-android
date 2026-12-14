@@ -1,0 +1,125 @@
+/** When the app locks, and which screen is in front. */
+import { create } from 'zustand'
+import { callInProgress, lock as signOut } from '../../chat-front/src/chat/client'
+import { appMessages } from '../../chat-front/src/chat/i18nApp'
+import { useLangStore } from '../../chat-front/src/chat/lang'
+import { useChat } from '../../chat-front/src/chat/store'
+import { Audio, onNative, Shell } from '../native'
+import { setCovered } from '../platform/browser'
+import { connect, server } from './server'
+import { forget, registration } from './device'
+import { words } from './words'
+
+export const IDLE_MS = 5 * 60_000
+
+export type Screen = 'loading' | 'password' | 'setup' | 'unlock' | 'main'
+
+interface AppState {
+  screen: Screen
+  notice: string | null
+  /** A call goes on and the app was left: only the call is shown until the code is entered. */
+  covered: boolean
+  /** Signed in with the code: no management. */
+  pin: boolean
+}
+
+export const useApp = create<AppState>(() => ({ screen: 'loading', notice: null, covered: false, pin: false }))
+
+let lastTouch = 0
+export const touched = (): void => {
+  lastTouch = Shell.elapsed()
+}
+
+const cover = (on: boolean) => {
+  setCovered(on)
+  useApp.setState({ covered: on })
+}
+
+/** The screen to sign in on: the code when this phone has one, else the password. */
+async function signedOutScreen(notice: string | null): Promise<void> {
+  const reg = await registration()
+  if (reg && Date.now() >= reg.expiresAt) {
+    await forget()
+    cover(false)
+    useApp.setState({ screen: 'password', notice: words().expired })
+    return
+  }
+  cover(false)
+  useApp.setState({ screen: reg ? 'unlock' : 'password', notice })
+}
+
+let leaving = false
+/** Locks now: keys, token and everything read are dropped and the session ended. */
+export async function lockNow(notice: string | null = null): Promise<void> {
+  if (useApp.getState().screen === 'loading') return
+  leaving = true
+  signOut(null)
+  leaving = false
+  Audio.stopClip()
+  await signedOutScreen(notice)
+}
+
+/** The app was left or sat idle. A call goes on, with everything else covered. */
+export function leave(): void {
+  const { screen } = useApp.getState()
+  if (screen !== 'main' && screen !== 'setup') return
+  if (callInProgress()) cover(true)
+  else void lockNow()
+}
+
+export function uncover(): void {
+  touched()
+  cover(false)
+}
+
+/** A password sign-in or an unlock went through. */
+export function signedIn(next: 'setup' | 'main', pin?: boolean): void {
+  touched()
+  cover(false)
+  useApp.setState({ screen: next, notice: null, ...(pin === undefined ? {} : { pin }) })
+}
+
+let started = false
+export async function start(): Promise<void> {
+  if (started) return
+  started = true
+  await connect()
+  touched()
+  await signedOutScreen(null)
+
+  onNative('chatLeft', leave)
+  onNative('chatScreenOff', leave)
+
+  // The session ended under the app's feet: by the server, or by its time.
+  useChat.subscribe((s, before) => {
+    if (s.phase === before.phase) return
+    if (s.phase !== 'out' || before.phase !== 'ready' || leaving) return
+    const why = server.why
+    server.why = null
+    const text = appMessages[useLangStore.getState().lang]
+    // Signed out by the server (a forced sign-out, a suspension, a sign-in elsewhere): the phone's registration is over as well.
+    if (why === 'kicked' || why === 'replaced') {
+      void forget().then(() => signedOutScreen(why === 'replaced' ? text.lockedReplaced : text.lockedKicked))
+    } else void signedOutScreen(text.lockedExpired)
+  })
+  // A call that was covered has ended: now lock for real.
+  useChat.subscribe((s, before) => {
+    if (useApp.getState().covered && before.call && (!s.call || s.call.phase === 'ended')) void lockNow()
+  })
+
+  setInterval(() => {
+    const { screen, covered } = useApp.getState()
+    if ((screen !== 'main' && screen !== 'setup') || covered || callInProgress()) {
+      if (callInProgress()) touched()
+      return
+    }
+    if (Shell.elapsed() - lastTouch >= IDLE_MS) return void lockNow(words().idle)
+    // The term of the password sign-in is over, however busy the app is.
+    void registration().then(async (reg) => {
+      if (reg && screen === 'main' && Date.now() + useChat.getState().clockSkew >= reg.expiresAt) {
+        await forget()
+        await lockNow(words().expired)
+      }
+    })
+  }, 5000)
+}

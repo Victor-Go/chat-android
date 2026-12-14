@@ -3,12 +3,13 @@
 //   node scripts/dev.mjs
 // The tools are taken from ANDROID_HOME and JAVA_HOME, else from the usual places. AVD names the emulator to open.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+mkdirSync(join(root, 'build'), { recursive: true })
 const windows = process.platform === 'win32'
 const exe = windows ? '.exe' : ''
 const first = (paths, what) => {
@@ -75,6 +76,21 @@ const task = ['installDebug', `-PreactNativeArchitectures=${abi}`]
 const [command, args] = windows ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', gradle, ...task]] : [gradle, task]
 execFileSync(command, args, { cwd: join(root, 'android'), env, stdio: 'inherit' })
 
+// The chat server on this computer, for a build with no server address: from the checkout beside this one (the branch with the
+// app's endpoints while it is not merged). Its data is in memory and goes when it stops.
+const serverDir = [process.env.CHAT_SERVER_DIR, join(root, '..', 'chat-server', '.claude', 'worktrees', 'app-unlock', 'server'), join(root, '..', 'chat-server', 'server')].find((d) => d && existsSync(join(d, 'go.mod')))
+const serverUp = () => fetch('http://localhost:8788/health').then((r) => r.ok, () => false)
+if (!serverDir) console.log('No chat server checkout beside this one; the app needs one on port 8788.')
+else if (await serverUp()) console.log('A chat server is already on port 8788; using it.')
+else {
+  const out = join(root, 'build', 'chat-local' + exe)
+  execFileSync('go', ['build', '-o', out, './cmd/local'], { cwd: serverDir, env, stdio: 'inherit' })
+  spawn(out, [], { env: { ...env, PORT: '8788' }, stdio: 'inherit' })
+  for (let i = 0; !(await serverUp()); i++) {
+    if (i > 60) throw new Error('The local server did not start')
+    await sleep(500)
+  }
+}
 const bundlerUp = () => fetch('http://localhost:8081/status').then((r) => r.ok, () => false)
 if (await bundlerUp()) console.log('A bundler is already running; using it.')
 else {
@@ -86,6 +102,7 @@ else {
   }
 }
 run('reverse', 'tcp:8081', 'tcp:8081')
+run('reverse', 'tcp:8788', 'tcp:8788')
 run('shell', 'am', 'force-stop', 'com.victorgo.chat')
 run('shell', 'am', 'start', '-n', 'com.victorgo.chat/.MainActivity')
 console.log('The app is open on the device.')

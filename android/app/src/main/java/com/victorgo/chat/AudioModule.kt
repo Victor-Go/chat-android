@@ -133,6 +133,8 @@ class AudioModule(private val context: ReactApplicationContext) : ReactContextBa
               .build()
               .also { audio.requestAudioFocus(it) }
       audio.mode = AudioManager.MODE_IN_COMMUNICATION
+      // A screen that times out would lock the app in the middle of a call; at the ear the sensor still darkens it.
+      context.currentActivity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       audio.registerAudioDeviceCallback(devices, main)
       use(preferred())
     }
@@ -157,6 +159,7 @@ class AudioModule(private val context: ReactApplicationContext) : ReactContextBa
         audio.isSpeakerphoneOn = false
       }
       audio.mode = AudioManager.MODE_NORMAL
+      context.currentActivity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       focus?.let { audio.abandonAudioFocusRequest(it) }
       context.stopService(Intent(context, CallService::class.java))
       route = "earpiece"
@@ -222,6 +225,92 @@ class AudioModule(private val context: ReactApplicationContext) : ReactContextBa
     playing.execute {
       track?.release()
       track = null
+    }
+  }
+
+  // ---------- recordings and call tones ----------
+  private var clip: android.media.MediaPlayer? = null
+  private var ringtone: android.media.Ringtone? = null
+  private var tones: android.media.ToneGenerator? = null
+  private val repeat = object : Runnable {
+    override fun run() {
+      tones?.startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE, 1000)
+      main.postDelayed(this, 4000)
+    }
+  }
+
+  /** Plays MP3 bytes held in memory; "chatClipEnd" says it stopped by itself. */
+  @ReactMethod
+  fun playClip(data: String, promise: com.facebook.react.bridge.Promise) {
+    main.post {
+      stopClipNow()
+      try {
+        val bytes = Base64.decode(data, Base64.NO_WRAP)
+        val player = android.media.MediaPlayer()
+        player.setDataSource(
+            object : android.media.MediaDataSource() {
+              override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                if (position >= bytes.size) return -1
+                val n = minOf(size.toLong(), bytes.size - position).toInt()
+                System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+                return n
+              }
+
+              override fun getSize() = bytes.size.toLong()
+
+              override fun close() {}
+            })
+        player.setOnCompletionListener {
+          stopClipNow()
+          context.emitDeviceEvent("chatClipEnd", null)
+        }
+        player.prepare()
+        player.start()
+        clip = player
+        promise.resolve(null)
+      } catch (e: Exception) {
+        promise.reject("unplayable", e.javaClass.simpleName)
+      }
+    }
+  }
+
+  private fun stopClipNow() {
+    clip?.release()
+    clip = null
+  }
+
+  @ReactMethod
+  fun stopClip() {
+    main.post { stopClipNow() }
+  }
+
+  /** "ring" (the phone's ringtone, as the ringer is set), "ringback", "chime" or "none". */
+  @ReactMethod
+  fun tone(kind: String) {
+    main.post {
+      ringtone?.stop()
+      ringtone = null
+      main.removeCallbacks(repeat)
+      tones?.release()
+      tones = null
+      val ringerOn = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+      try {
+        if (kind == "ring" && ringerOn) {
+          val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+          ringtone = android.media.RingtoneManager.getRingtone(context, uri)?.also {
+            if (Build.VERSION.SDK_INT >= 28) it.isLooping = true
+            it.play()
+          }
+        } else if (kind == "ringback") {
+          tones = android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60)
+          repeat.run()
+        } else if (kind == "chime" && ringerOn) {
+          tones = android.media.ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60)
+          tones?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 150)
+        }
+      } catch (e: RuntimeException) {
+        // no tone generator free: the screen still shows the call
+      }
     }
   }
 

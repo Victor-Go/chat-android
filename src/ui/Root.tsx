@@ -1,0 +1,131 @@
+/** Which screen is in front: sign-in, the codes, or the app itself. */
+import { useEffect, useState } from 'react'
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, StatusBar, Text, View } from 'react-native'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { openConversation, resumeView } from '../../chat-front/src/chat/client'
+import { totalUnread, useChat } from '../../chat-front/src/chat/store'
+import { useLang } from '../../chat-front/src/chat/useChat'
+import { start, touched, useApp } from '../app/lock'
+import { useWords } from '../app/words'
+import { Shell as Native } from '../native'
+import { Call } from './Call'
+import { Chats } from './Chats'
+import { Conversation } from './Conversation'
+import { Button, C, confirm, Dialogs, dropDialogs, s, Unread } from './kit'
+import { Manage } from './Manage'
+import { Me } from './Me'
+import { Setup, Unlock } from './Pin'
+import { SignIn } from './SignIn'
+
+type Section = 'contacts' | 'me' | 'manage'
+
+function Main() {
+  const { a } = useLang()
+  const pin = useApp((st) => st.pin)
+  const section = useChat((st) => st.section)
+  const activeConv = useChat((st) => st.activeConv)
+  const unread = useChat(totalUnread)
+  const canManage = useChat((st) => st.permissions.length > 0) && !pin
+  const welcome = useChat((st) => st.welcome)
+  const popup = useChat((st) => st.popup)
+  const contacts = useChat((st) => st.contacts)
+  const groups = useChat((st) => st.groups)
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (useChat.getState().activeConv) void openConversation(null)
+      // Leaving the app locks it.
+      else Native.background()
+      return true
+    })
+    return () => back.remove()
+  }, [])
+  useEffect(() => resumeView(), [section])
+  useEffect(() => {
+    if (!welcome) return
+    void confirm({ title: a.welcomeTitle, body: a.welcomeIme, yes: a.welcomeOk }).then(() => useChat.setState({ welcome: false }))
+  }, [welcome])
+
+  const from = popup ? (contacts.find((c) => c.convId === popup.conv)?.handle ?? groups.find((g) => g.id === popup.conv)?.name ?? '') : ''
+  const tabs: [Section, string][] = [['contacts', a.tabContacts], ['me', a.tabMe], ...(canManage ? ([['manage', a.tabManagement]] as [Section, string][]) : [])]
+  return (
+    <View style={s.screen}>
+      <View style={{ flex: 1 }}>
+        {activeConv ? <Conversation key={activeConv} conv={activeConv} /> : section === 'me' ? <Me pin={pin} /> : section === 'manage' && canManage ? <Manage /> : <Chats />}
+      </View>
+      {popup && popup.conv !== activeConv ? (
+        <Pressable style={[s.toast, { top: 60, bottom: undefined }]} onPress={() => void openConversation(popup.conv)}>
+          <Text style={{ color: '#fff' }}>{a.notifyTitle(from)}</Text>
+        </Pressable>
+      ) : null}
+      {activeConv ? null : (
+        <View style={{ flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
+          {tabs.map(([id, title]) => (
+            <Pressable key={id} accessibilityRole="tab" onPress={() => useChat.setState({ section: id })} style={{ flex: 1, paddingVertical: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+              <Text style={{ fontSize: 15, color: section === id ? C.accent : C.dim, fontWeight: section === id ? '600' : '400' }}>{title}</Text>
+              {id === 'contacts' ? <Unread n={unread} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  )
+}
+
+function Front() {
+  const screen = useApp((st) => st.screen)
+  const covered = useApp((st) => st.covered)
+  const w = useWords()
+  const call = useChat((st) => st.call)
+  const ready = useChat((st) => st.phase === 'ready')
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    void start()
+  }, [])
+  // Nothing opened over the chats may stay over a lock screen.
+  useEffect(() => {
+    if (screen !== 'main' || covered) dropDialogs()
+    setAsking(false)
+  }, [screen, covered])
+
+  if (screen === 'loading') return <ActivityIndicator style={{ flex: 1 }} color={C.accent} />
+  if (screen === 'password') return <SignIn />
+  if (screen === 'unlock') return <Unlock />
+  if (covered) {
+    // A call goes on behind a locked app: only the call, until the code is entered.
+    return asking ? (
+      <Unlock over onCancel={() => setAsking(false)} />
+    ) : (
+      <View style={{ flex: 1 }}>
+        {call ? <Call /> : null}
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#101418', alignItems: 'center', paddingTop: 4 }}>
+          <Text style={{ color: '#8b949e' }}>{w.covered}</Text>
+          <Button title={w.unlockToView} kind="plain" onPress={() => setAsking(true)} />
+        </View>
+      </View>
+    )
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      {screen === 'setup' && ready ? <Setup /> : screen === 'main' && ready ? <Main /> : <ActivityIndicator style={{ flex: 1 }} color={C.accent} />}
+      {ready && call ? <Call small={screen === 'main'} /> : null}
+    </View>
+  )
+}
+
+export default function Root() {
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle="dark-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.card }}>
+        {/* Every touch counts as use, for the idle lock. */}
+        <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+            <Front />
+          </KeyboardAvoidingView>
+          <Dialogs />
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  )
+}
