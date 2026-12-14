@@ -51,6 +51,7 @@ export const Alerts = NativeModules.ChatAlerts as {
   setEnabled(on: boolean): void
   batteryExempt(): Promise<boolean>
   askBattery(): void
+  firstStart(): Promise<boolean>
 }
 
 export const Media = NativeModules.ChatMedia as {

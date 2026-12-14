@@ -16,7 +16,7 @@ import { useWords } from '../app/words'
 import { askToNotify, configureAlerts } from '../app/alerts'
 import { Alerts, onNative, Shell } from '../native'
 import { dateTime } from '../app/dates'
-import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast } from './kit'
+import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast, MenuRow } from './kit'
 
 function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
   const { a } = useLang()
@@ -95,11 +95,12 @@ function Favorites({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function Me({ pin }: { pin: boolean }) {
+/** The settings page: the web page's list, with what only the phone has. */
+function Settings({ onClose }: { onClose: () => void }) {
   const { a, m, lang } = useLang()
   const w = useWords()
-  const { me, sound, usage, groups, favorites, title, socket } = useChat()
-  const [page, setPage] = useState<'' | 'favorites' | 'handle' | 'password' | 'delete'>('')
+  const { me, sound, groups, socket } = useChat()
+  const [page, setPage] = useState<'' | 'handle' | 'password' | 'delete'>('')
   const [first, setFirst] = useState('')
   const [second, setSecond] = useState('')
   const [busy, setBusy] = useState(false)
@@ -112,9 +113,6 @@ export function Me({ pin }: { pin: boolean }) {
     void Alerts.enabled().then(setAlerts)
     // Back from the system's question about the battery.
     return onNative('chatBack', look)
-  }, [])
-  useEffect(() => {
-    void refreshUsage().catch(() => {})
   }, [])
   if (!me) return null
   const show = (p: typeof page) => {
@@ -135,6 +133,81 @@ export function Me({ pin }: { pin: boolean }) {
       setBusy(false)
     }
   }
+  const toggleAlerts = () => {
+    Alerts.setEnabled(!alerts)
+    setAlerts(!alerts)
+    if (alerts) return
+    configureAlerts()
+    Alerts.listen(false)
+    void askToNotify()
+  }
+
+  return (
+    <Overlay animationType="slide" onRequestClose={onClose} color={C.bg}>
+      <View style={s.screen}>
+        <Header title={a.tabSettings} back={onClose} />
+        <ScrollView contentContainerStyle={s.body}>
+          <View style={s.group}>
+            <MenuRow icon="globe" color="#007aff" title={a.language} value={lang === 'zh' ? '中文' : 'English'} onPress={() => attempt(() => saveLanguage(lang === 'zh' ? 'en' : 'zh'))} />
+            <MenuRow icon="volume2" color="#ff2d55" title={a.soundLabel} value={sound ? a.soundOn : a.manage.switchOff} onPress={() => attempt(() => setSoundEnabled(!sound))} />
+            <MenuRow icon="bell" color="#ff3b30" title={w.alerts} value={alerts ? w.alertsOn : w.alertsOff} onPress={toggleAlerts} />
+            {alerts && !awake ? <MenuRow icon="batteryCharging" color="#34c759" title={w.battery} value={w.batteryAsk} onPress={() => Alerts.askBattery()} /> : null}
+          </View>
+          <View style={s.group}>
+            {me.role !== 'admin' ? <MenuRow icon="atSign" color="#5856d6" title={a.changeHandle} value={`@${me.handle}`} onPress={() => show('handle')} /> : null}
+            <MenuRow icon="keyRound" color="#8e8e93" title={a.changePassword} onPress={() => show('password')} />
+          </View>
+          <View style={s.group}>
+            <MenuRow icon="wifi" color="#34c759" title={a.liveChannel} value={a.socketState[socket]} />
+            <MenuRow icon="info" color="#8e8e93" title={w.appVersion} value={Shell.version()} />
+          </View>
+          <View style={s.group}>
+            <MenuRow icon="trash2" color="#ff3b30" title={a.deleteAccount} danger onPress={() => show('delete')} />
+          </View>
+        </ScrollView>
+        <Sheet visible={page === 'handle'} onClose={() => show('')} title={a.changeHandle}>
+          <Field label={a.newHandle} value={first} maxLength={HANDLE_MAX} onChangeText={(t) => setFirst(sanitizeHandleInput(t))} />
+          {note ? <Text style={s.error}>{note}</Text> : null}
+          <Button title={a.changeHandle} busy={busy} disabled={!!checkHandle(first)} onPress={() => void run(() => changeHandle(first, () => undefined), () => { show(''); toast(a.handleChanged) })} />
+        </Sheet>
+        <Sheet visible={page === 'password'} onClose={() => show('')} title={a.changePassword}>
+          <Field label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
+          <Field label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
+          {second ? checkPassword(second).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
+          {note ? <Text style={s.error}>{note}</Text> : null}
+          <Button
+            title={a.changePassword}
+            busy={busy}
+            disabled={!first || checkPassword(second).length > 0}
+            onPress={() => void run(() => changePassword(first, second), () => {
+              show('')
+              // A new password ends the phone's registration: sign in with it and set the codes again.
+              void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: () => appText().passwordChanged }))
+            })}
+          />
+        </Sheet>
+        <Sheet visible={page === 'delete'} onClose={() => show('')} title={a.deleteAccount}>
+          <Text style={s.hint}>{a.deleteAccountHint}</Text>
+          {groups.filter((g) => g.ownerId === me.userId).length ? <Text style={s.error}>{a.deleteOwnedGroups(groups.filter((g) => g.ownerId === me.userId).length)}</Text> : null}
+          <Field label={a.typeToConfirm(me.handle)} value={first} onChangeText={setFirst} />
+          <Field label={a.currentPassword} value={second} secureTextEntry onChangeText={setSecond} />
+          {note ? <Text style={s.error}>{note}</Text> : null}
+          <Button title={a.deleteAccount} kind="danger" busy={busy} disabled={first !== me.handle || !second} onPress={() => void run(() => quietly(() => deleteAccount(second)), () => void quietly(async () => { await forget(); await lockNow(); useApp.setState({ screen: 'password', notice: null }) }))} />
+        </Sheet>
+      </View>
+    </Overlay>
+  )
+}
+
+export function Me({ pin }: { pin: boolean }) {
+  const { a } = useLang()
+  const w = useWords()
+  const { me, usage, favorites, title } = useChat()
+  const [page, setPage] = useState<'' | 'favorites' | 'settings'>('')
+  useEffect(() => {
+    void refreshUsage().catch(() => {})
+  }, [])
+  if (!me) return null
   const signOut = async () => {
     if (!(await confirm({ title: w.removePhone, body: w.removePhoneConfirm, danger: true, yes: a.logout }))) return
     await remove()
@@ -159,66 +232,18 @@ export function Me({ pin }: { pin: boolean }) {
           </View>
         ) : null}
         <View style={s.group}>
-          <Row onPress={() => show('favorites')}><Text style={s.rowText}>{a.favorites} ({favorites.length})</Text></Row>
-        </View>
-        <Text style={s.section}>{a.settingsTitle}</Text>
-        <View style={s.group}>
-          <Row onPress={() => attempt(() => saveLanguage(lang === 'zh' ? 'en' : 'zh'))}><Text style={s.rowText}>{a.language}: {lang === 'zh' ? '中文' : 'English'}</Text></Row>
-          <Row onPress={() => attempt(() => setSoundEnabled(!sound))}><Text style={s.rowText}>{a.soundLabel}: {sound ? a.soundOn : a.manage.switchOff}</Text></Row>
-          <Row
-            onPress={() => {
-              Alerts.setEnabled(!alerts)
-              setAlerts(!alerts)
-              if (alerts) return
-              configureAlerts()
-              Alerts.listen(false)
-              void askToNotify()
-            }}
-          >
-            <Text style={s.rowText}>{w.alerts}: {alerts ? w.alertsOn : w.alertsOff}</Text>
-          </Row>
-          {alerts ? <Row onPress={() => (awake ? undefined : Alerts.askBattery())}><Text style={s.rowText}>{w.battery}: {awake ? w.batteryAllowed : w.batteryAsk}</Text></Row> : null}
-          <Row onPress={() => show('handle')}><Text style={s.rowText}>{a.changeHandle}</Text></Row>
-          <Row onPress={() => show('password')}><Text style={s.rowText}>{a.changePassword}</Text></Row>
-          <Row><Text style={s.rowText}>{a.liveChannel}: {a.socketState[socket]}</Text></Row>
-          <Row><Text style={s.rowText}>{w.appVersion}: {Shell.version()}</Text></Row>
+          <MenuRow icon="star" color="#ff9f0a" title={a.favorites} value={favorites.length ? String(favorites.length) : undefined} onPress={() => setPage('favorites')} />
+          <MenuRow icon="settings" color="#8e8e93" title={a.tabSettings} onPress={() => setPage('settings')} />
         </View>
         <Button title={w.lockNow} onPress={() => void lockNow()} />
-        <Button title={w.removePhone} kind="plain" onPress={() => void signOut()} />
-        <Text style={s.section}>{a.dangerZone}</Text>
-        <Button title={a.deleteAccount} kind="danger" onPress={() => show('delete')} />
+        <View style={s.group}>
+          <Row onPress={() => void signOut()}>
+            <Text style={[s.rowText, { flex: 1, textAlign: 'center', color: C.danger }]}>{w.removePhone}</Text>
+          </Row>
+        </View>
       </ScrollView>
-
-      {page === 'favorites' ? <Favorites onClose={() => show('')} /> : null}
-      <Sheet visible={page === 'handle'} onClose={() => show('')} title={a.changeHandle}>
-        <Field label={a.newHandle} value={first} maxLength={HANDLE_MAX} onChangeText={(t) => setFirst(sanitizeHandleInput(t))} />
-        {note ? <Text style={s.error}>{note}</Text> : null}
-        <Button title={a.changeHandle} busy={busy} disabled={!!checkHandle(first)} onPress={() => void run(() => changeHandle(first, () => undefined), () => { show(''); toast(a.handleChanged) })} />
-      </Sheet>
-      <Sheet visible={page === 'password'} onClose={() => show('')} title={a.changePassword}>
-        <Field label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
-        <Field label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
-        {second ? checkPassword(second).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
-        {note ? <Text style={s.error}>{note}</Text> : null}
-        <Button
-          title={a.changePassword}
-          busy={busy}
-          disabled={!first || checkPassword(second).length > 0}
-          onPress={() => void run(() => changePassword(first, second), () => {
-            show('')
-            // A new password ends the phone's registration: sign in with it and set the codes again.
-            void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: () => appText().passwordChanged }))
-          })}
-        />
-      </Sheet>
-      <Sheet visible={page === 'delete'} onClose={() => show('')} title={a.deleteAccount}>
-        <Text style={s.hint}>{a.deleteAccountHint}</Text>
-        {groups.filter((g) => g.ownerId === me.userId).length ? <Text style={s.error}>{a.deleteOwnedGroups(groups.filter((g) => g.ownerId === me.userId).length)}</Text> : null}
-        <Field label={a.typeToConfirm(me.handle)} value={first} onChangeText={setFirst} />
-        <Field label={a.currentPassword} value={second} secureTextEntry onChangeText={setSecond} />
-        {note ? <Text style={s.error}>{note}</Text> : null}
-        <Button title={a.deleteAccount} kind="danger" busy={busy} disabled={first !== me.handle || !second} onPress={() => void run(() => quietly(() => deleteAccount(second)), () => void quietly(async () => { await forget(); await lockNow(); useApp.setState({ screen: 'password', notice: null }) }))} />
-      </Sheet>
+      {page === 'favorites' ? <Favorites onClose={() => setPage('')} /> : null}
+      {page === 'settings' ? <Settings onClose={() => setPage('')} /> : null}
     </View>
   )
 }

@@ -4,7 +4,7 @@ import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, Styl
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
-import { Icon } from './icons'
+import { Icon, type IconName } from './icons'
 import { touched } from '../app/lock'
 import { avatarUri } from '../../chat-front/src/chat/avatar'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
@@ -44,6 +44,7 @@ export const s = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '600', color: C.text },
   headerButton: { paddingHorizontal: 10, paddingVertical: 8 },
   headerButtonText: { color: C.accent, fontSize: 16 },
+  tile: { width: 29, height: 29, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 14, gap: 10 },
   button: { backgroundColor: C.accent, borderRadius: 10, minHeight: 46, paddingVertical: 8, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   buttonPlain: { backgroundColor: 'transparent', minHeight: 40 },
@@ -103,21 +104,36 @@ export function Field({ label, style, onChangeText, ...props }: TextInputProps &
   )
 }
 
-export function Header({ title, back, children }: { title: ReactNode; back?: () => void; children?: ReactNode }) {
+export function Header({ title, back, backIcon = 'chevronLeft', children }: { title: ReactNode; back?: () => void; backIcon?: IconName; children?: ReactNode }) {
   return (
     <View style={s.header}>
-      {back ? <HeaderButton title="‹" onPress={back} big /> : null}
+      {back ? <HeaderButton title={a().back} icon={backIcon} onPress={back} /> : null}
       <View style={s.headerTitle}>{typeof title === 'string' ? <Name text={title} style={s.title} /> : title}</View>
       {children}
     </View>
   )
 }
 
-export const HeaderButton = ({ title, onPress, big }: { title: string; onPress: () => void; big?: boolean }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={big ? a().back : title} onPress={onPress} style={s.headerButton}>
-    <Text style={[s.headerButtonText, big && { fontSize: 30, lineHeight: 32 }]}>{title}</Text>
+/** A button of a header: words, or one of the web page's icons (the words then name it for a screen reader). */
+export const HeaderButton = ({ title, onPress, icon }: { title: string; onPress: () => void; icon?: IconName }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={s.headerButton}>
+    {icon ? <Icon name={icon} size={24} color={C.accent} /> : <Text style={s.headerButtonText}>{title}</Text>}
   </Pressable>
 )
+
+/** A row of a menu, as on the web page: a coloured square with an icon, the words, what is set now, and an arrow into it. */
+export function MenuRow({ icon, color, title, value, onPress, danger }: { icon: IconName; color: string; title: string; value?: string; onPress?: () => void; danger?: boolean }) {
+  return (
+    <Row onPress={onPress}>
+      <View style={[s.tile, { backgroundColor: color }]}>
+        <Icon name={icon} size={18} color="#fff" />
+      </View>
+      <Text style={[s.rowText, { flex: 1 }, danger && { color: C.danger }]}>{title}</Text>
+      {value !== undefined ? <Text style={{ color: C.dim, fontSize: 15 }}>{value}</Text> : null}
+      {onPress ? <Icon name="chevronRight" size={18} color={C.dim} /> : null}
+    </Row>
+  )
+}
 
 export function Row({ children, onPress, onLongPress }: { children: ReactNode; onPress?: () => void; onLongPress?: () => void }) {
   return (
@@ -184,7 +200,7 @@ export function TitleBadge({ userId, role }: { userId: string; role?: string }) 
 /** A message of my own: a tick once it is sent, an eye once it is read (the web page's icons). */
 export const Delivery = ({ read, label }: { read: boolean; label: string }) => (
   <View accessible accessibilityLabel={label}>
-    <Icon name={read ? 'eye' : 'tick'} size={14} color={C.dim} />
+    <Icon name={read ? 'eye' : 'check'} size={14} color={C.dim} />
   </View>
 )
 

@@ -58,6 +58,15 @@ class AlertsModule(private val context: ReactApplicationContext) : ReactContextB
     if (!on) stop()
   }
 
+  /** True the first time the app is started after it was installed. */
+  @ReactMethod
+  fun firstStart(promise: Promise) {
+    val prefs = Alerts.prefs(context)
+    val first = !prefs.getBoolean("started", false)
+    if (first) prefs.edit().putBoolean("started", true).apply()
+    promise.resolve(first)
+  }
+
   private fun power() = context.getSystemService(Context.POWER_SERVICE) as PowerManager
 
   @ReactMethod

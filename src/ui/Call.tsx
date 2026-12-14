@@ -132,7 +132,7 @@ export function Call({ small }: { small?: boolean }) {
     <View style={{ flex: 1, backgroundColor: DARK }}>
       {small && talking ? (
         <Pressable accessibilityRole="button" accessibilityLabel={w.fold} onPress={() => setFolded(true)} style={styles.fold}>
-          <Icon name="down" size={28} color={FG} />
+          <Icon name="chevronDown" size={28} color={FG} />
         </Pressable>
       ) : null}
       <ScrollView contentContainerStyle={styles.body}>
@@ -183,7 +183,7 @@ export function Call({ small }: { small?: boolean }) {
           ) : call.phase !== 'ended' ? (
             <>
               {live ? <Round icon={call.muted ? 'micOff' : 'mic'} label={call.muted ? a.call.unmute : a.call.mute} on={call.muted} onPress={() => setCallMuted(!call.muted)} /> : null}
-              {audio.available.includes('speaker') ? <Round icon="speaker" label={routeName[lang].speaker} on={audio.route === 'speaker'} onPress={() => route('speaker')} /> : null}
+              {audio.available.includes('speaker') ? <Round icon="volume2" label={routeName[lang].speaker} on={audio.route === 'speaker'} onPress={() => route('speaker')} /> : null}
               {audio.available.includes('bluetooth') ? <Round icon="bluetooth" label={routeName[lang].bluetooth} on={audio.route === 'bluetooth'} onPress={() => route('bluetooth')} /> : null}
               {canAdd ? <Round icon="userPlus" label={a.call.add} on={adding} onPress={() => setAdding(true)} /> : null}
               <Round icon="phoneOff" label={a.call.hangUp} color={C.danger} onPress={hangUpCall} />

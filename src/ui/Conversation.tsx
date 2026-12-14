@@ -23,7 +23,7 @@ import { useWords } from '../app/words'
 import { Media, Shell } from '../native'
 import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery } from './kit'
 import { record, type Recording } from './recorder'
-import { Notebook } from './Notebook'
+import { Icon } from './icons'
 import { ContactInfo, GroupInfo } from './Details'
 
 const noMessages: Msg[] = []
@@ -132,7 +132,6 @@ export function Conversation({ conv }: { conv: string }) {
   const [menu, setMenu] = useState<Msg | null>(null)
   const [picked, setPicked] = useState<number[] | null>(null)
   const [info, setInfo] = useState(false)
-  const [notebook, setNotebook] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
   const [recording, setRecording] = useState<Recording | null>(null)
   const [seconds, setSeconds] = useState(0)
@@ -223,7 +222,7 @@ export function Conversation({ conv }: { conv: string }) {
       const on = playing?.includes(msg.id)
       return (
         <Pressable onPress={() => (on ? stopVoice() : attempt(() => playVoiceMessage(conv, msg)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 130 }}>
-          <Text style={{ fontSize: 20, color: C.accent }}>{on ? '■' : '▶'}</Text>
+          <Icon name={on ? 'pause' : 'play'} size={18} color={C.accent} />
           <Text style={s.rowText}>{a.voiceShort} {formatDuration(p.voice.ms)}</Text>
         </Pressable>
       )
@@ -232,7 +231,13 @@ export function Conversation({ conv }: { conv: string }) {
     const c = p.call
     const label =
       c.outcome === 'answered' ? a.callRecord.answered(formatDuration(c.sec * 1000)) : c.outcome === 'noanswer' ? (msg.mine ? a.callRecord.noAnswer : a.callRecord.missed) : c.outcome === 'cancelled' ? (msg.mine ? a.callRecord.cancelled : a.callRecord.missed) : c.outcome === 'declined' ? (msg.mine ? a.callRecord.declinedByThem : a.callRecord.declinedByMe) : a.callRecord.failed
-    return <Text style={s.rowText}>📞 {label}</Text>
+    const missed = !msg.mine && (c.outcome === 'noanswer' || c.outcome === 'cancelled')
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name={c.outcome === 'answered' ? 'phone' : missed ? 'phoneMissed' : 'phoneOff'} size={18} color={missed ? C.danger : C.text} />
+        <Text style={[s.rowText, missed && { color: C.danger }]}>{label}</Text>
+      </View>
+    )
   }
 
   const item = ({ item: msg, index }: { item: Msg; index: number }) => {
@@ -288,6 +293,7 @@ export function Conversation({ conv }: { conv: string }) {
         </Header>
       ) : (
         <Header
+          backIcon="arrowLeft"
           back={() => void openConversation(null)}
           title={
             <Pressable onPress={() => (contact || group) && setInfo(true)}>
@@ -296,9 +302,8 @@ export function Conversation({ conv }: { conv: string }) {
             </Pressable>
           }
         >
-          {contact && !contact.deleted && contact.key && account.canCall ? <HeaderButton title="📞" onPress={() => attempt(() => startCall(contact.userId))} /> : null}
-          {contact && !contact.deleted && contact.key ? <HeaderButton title="📓" onPress={() => setNotebook(true)} /> : null}
-          {contact || group ? <HeaderButton title="ⓘ" onPress={() => setInfo(true)} /> : null}
+          {contact && !contact.deleted && contact.key && account.canCall ? <HeaderButton title={a.call.start} icon="phone" onPress={() => attempt(() => startCall(contact.userId))} /> : null}
+          {contact || group ? <HeaderButton title={contact ? a.contactInfo : a.groupInfo} icon="info" onPress={() => setInfo(true)} /> : null}
         </Header>
       )}
       <FlatList
@@ -335,8 +340,8 @@ export function Conversation({ conv }: { conv: string }) {
         </View>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, backgroundColor: C.card }}>
-          {!filesOff ? <HeaderButton title="🖼" onPress={() => void pick()} /> : null}
-          {!filesOff ? <HeaderButton title={sendingVoice ? '…' : '🎤'} onPress={() => !sendingVoice && void startRecording()} /> : null}
+          {!filesOff ? <HeaderButton title={a.imagePick} icon="image" onPress={() => void pick()} /> : null}
+          {!filesOff ? (sendingVoice ? <HeaderButton title="…" onPress={() => undefined} /> : <HeaderButton title={a.voiceRecord} icon="mic" onPress={() => void startRecording()} />) : null}
           <TextInput
             value={text}
             onChangeText={typed}
@@ -348,7 +353,7 @@ export function Conversation({ conv }: { conv: string }) {
             importantForAutofill="no"
             style={[s.input, { flex: 1, maxHeight: 120, backgroundColor: C.bg }]}
           />
-          <HeaderButton title={a.send} onPress={send} />
+          <HeaderButton title={a.send} icon="send" onPress={send} />
         </View>
       )}
 
@@ -394,7 +399,6 @@ export function Conversation({ conv }: { conv: string }) {
         </Pressable>
       </Overlay> : null}
 
-      {notebook && contact?.key ? <Notebook conv={conv} chatKey={contact.key} onClose={() => setNotebook(false)} /> : null}
       {info && contact ? <ContactInfo userId={contact.userId} onClose={() => setInfo(false)} /> : null}
       {info && group ? <GroupInfo gid={group.id} onClose={() => setInfo(false)} /> : null}
     </View>

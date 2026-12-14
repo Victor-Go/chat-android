@@ -44,8 +44,8 @@ export function Chats() {
     <View style={s.screen}>
       <Header title={a.tabContacts}>
         <Text style={s.hint}>{socket === 'open' ? '' : (a.socketState[socket] ?? '')}</Text>
-        {canCreate ? <HeaderButton title={a.newGroup} onPress={() => setMaking(true)} /> : null}
-        <HeaderButton title="＋" big onPress={() => { setMessage(null); setAdding(true) }} />
+        <HeaderButton title={a.addContactTitle} icon="userPlus" onPress={() => { setMessage(null); setAdding(true) }} />
+        {canCreate ? <HeaderButton title={a.newGroup} icon="users" onPress={() => setMaking(true)} /> : null}
       </Header>
       <ScrollView contentContainerStyle={s.body}>
         {open.length ? (

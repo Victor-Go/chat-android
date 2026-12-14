@@ -3,7 +3,7 @@
  * administrator. Key destruction, wiping and the usage charts are on the web page only.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ScrollView, Switch, Text, View } from 'react-native'
+import { BackHandler, ScrollView, Switch, Text, View } from 'react-native'
 import { adminDeleteUser, adminSetAlias, rawApi, unlockAdmin } from '../../chat-front/src/chat/client'
 import { formatBytes } from '../../chat-front/src/chat/format'
 import { ApiError } from '../../chat-front/src/chat/net/api'
@@ -13,7 +13,8 @@ import { HANDLE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/valid
 import { Shell } from '../native'
 import { useWords } from '../app/words'
 import { dateTime } from '../app/dates'
-import { Avatar, Button, C, confirm, errorText, Field, Header, Name, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
+import type { IconName } from './icons'
+import { Avatar, Button, C, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
 
 interface AdminUser {
   userId: string
@@ -222,14 +223,7 @@ const numbers = ['groupMax', 'retentionDays', 'favoriteMax', 'fileMonthlyMB'] as
 function Settings({ run }: { run: Run }) {
   const { a } = useLang()
   const [cfg, setCfg] = useState<Config | null>(null)
-  const [starter, setStarter] = useState('')
-  const [current, setCurrent] = useState('')
-  const canStarter = useChat((st) => st.permissions.includes('starter'))
-  const canConfig = useChat((st) => st.permissions.includes('config'))
-  useEffect(() => {
-    if (canConfig) run(() => rawApi().get<Config>('/admin/config'), setCfg)
-    if (canStarter) run(() => rawApi().get<{ handle: string }>('/admin/starter'), (r) => setCurrent(r.handle ?? ''))
-  }, [run, canConfig, canStarter])
+  useEffect(() => run(() => rawApi().get<Config>('/admin/config'), setCfg), [run])
   const put = (patch: Config) =>
     run(
       () => rawApi().put<Config>('/admin/config', { ...cfg, ...patch }),
@@ -238,36 +232,40 @@ function Settings({ run }: { run: Run }) {
         toast(a.manage.configSaved)
       },
     )
+  if (!cfg) return null
   return (
     <>
-      {cfg ? (
-        <>
-          <View style={s.group}>
-            {toggles.map((k) => <Toggle key={k} label={a.manage[k]} value={!!cfg[k]} onChange={(v) => put({ [k]: v })} />)}
-          </View>
-          {numbers.map((k) => (
-            <Field
-              key={`${k}-${cfg[k]}`}
-              label={a.manage[k]}
-              defaultValue={String(cfg[k])}
-              keyboardType="number-pad"
-              maxLength={4}
-              onEndEditing={(e) => {
-                const n = Number(e.nativeEvent.text)
-                if (Number.isInteger(n) && n !== cfg[k]) put({ [k]: n })
-              }}
-            />
-          ))}
-        </>
-      ) : null}
-      {canStarter ? (
-        <>
-          <Text style={s.section}>{a.manage.starter}: @{current}</Text>
-          <Text style={s.hint}>{a.manage.starterHint}</Text>
-          <Field label={a.manage.starterHandle} value={starter} maxLength={HANDLE_MAX} onChangeText={(t) => setStarter(sanitizeHandleInput(t))} />
-          <Button title={a.manage.starterSave} onPress={() => run(() => rawApi().put('/admin/starter', { handle: starter }), () => { setCurrent(starter); setStarter('') })} />
-        </>
-      ) : null}
+      <View style={s.group}>
+        {toggles.map((k) => <Toggle key={k} label={a.manage[k]} value={!!cfg[k]} onChange={(v) => put({ [k]: v })} />)}
+      </View>
+      {numbers.map((k) => (
+        <Field
+          key={`${k}-${cfg[k]}`}
+          label={a.manage[k]}
+          defaultValue={String(cfg[k])}
+          keyboardType="number-pad"
+          maxLength={4}
+          onEndEditing={(e) => {
+            const n = Number(e.nativeEvent.text)
+            if (Number.isInteger(n) && n !== cfg[k]) put({ [k]: n })
+          }}
+        />
+      ))}
+    </>
+  )
+}
+
+function Starter({ run }: { run: Run }) {
+  const { a } = useLang()
+  const [starter, setStarter] = useState('')
+  const [current, setCurrent] = useState('')
+  useEffect(() => run(() => rawApi().get<{ handle: string }>('/admin/starter'), (r) => setCurrent(r.handle ?? '')), [run])
+  return (
+    <>
+      <Text style={s.section}>{a.manage.starter}: @{current}</Text>
+      <Text style={s.hint}>{a.manage.starterHint}</Text>
+      <Field label={a.manage.starterHandle} value={starter} maxLength={HANDLE_MAX} onChangeText={(t) => setStarter(sanitizeHandleInput(t))} />
+      <Button title={a.manage.starterSave} onPress={() => run(() => rawApi().put('/admin/starter', { handle: starter }), () => { setCurrent(starter); setStarter('') })} />
     </>
   )
 }
@@ -338,18 +336,12 @@ interface Audit {
 function Status({ run }: { run: Run }) {
   const { a } = useLang()
   const [status, setStatus] = useState<Record<string, unknown> | null>(null)
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [audit, setAudit] = useState<Audit[]>([])
   const [calls, setCalls] = useState<{ total: number; relayed: number } | null>(null)
   const permissions = useChat((st) => st.permissions)
   const load = useCallback(() => {
-    if (permissions.includes('status')) {
-      run(() => rawApi().get<Record<string, unknown>>('/admin/status'), setStatus)
-      run(() => rawApi().get<{ total: number; relayed: number }>('/admin/calls'), setCalls)
-    }
-    if (permissions.includes('jobs')) run(() => rawApi().get<{ jobs: Job[] }>('/admin/jobs'), (r) => setJobs(r.jobs))
-    if (permissions.includes('audit')) run(() => rawApi().get<{ audit: Audit[] }>('/admin/audit?offset=0&limit=30'), (r) => setAudit(r.audit))
-  }, [run, permissions])
+    run(() => rawApi().get<Record<string, unknown>>('/admin/status'), setStatus)
+    run(() => rawApi().get<{ total: number; relayed: number }>('/admin/calls'), setCalls)
+  }, [run])
   useEffect(load, [load])
   return (
     <>
@@ -374,53 +366,102 @@ function Status({ run }: { run: Run }) {
           ) : null}
         </View>
       ) : null}
-      {jobs.length ? <Text style={s.section}>{a.manage.jobs}</Text> : null}
-      <View style={s.group}>
-        {jobs.map((j) => (
-          <View key={j.name} style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.rowText}>{(a.manage.jobNames as Record<string, string>)[j.name] ?? j.name}</Text>
-              <Text style={[s.hint, j.lastOk === false && { color: C.danger }]}>
-                {j.lastRunAt ? when(j.lastRunAt) : a.manage.never} {j.lastOk === false ? a.manage.jobFailed(j.attempts) : j.lastOk ? a.manage.jobOk : ''}
-              </Text>
-            </View>
-            <Button title={a.manage.runNow} kind="plain" onPress={() => run(() => rawApi().post(`/admin/jobs/${j.name}/run`), load)} />
-          </View>
-        ))}
-      </View>
-      {audit.length ? <Text style={s.section}>{a.manage.audit}</Text> : null}
-      <View style={s.group}>
-        {audit.map((e, i) => (
-          <View key={i} style={[s.row, { flexDirection: 'column', alignItems: 'flex-start', gap: 2 }]}>
-            <Text style={s.rowText}>{e.actor} · {e.action} · {e.target}</Text>
-            <Text style={s.hint}>{when(e.at)}</Text>
-          </View>
-        ))}
-      </View>
     </>
   )
 }
 
+function Jobs({ run }: { run: Run }) {
+  const { a } = useLang()
+  const [jobs, setJobs] = useState<Job[]>([])
+  const load = useCallback(() => run(() => rawApi().get<{ jobs: Job[] }>('/admin/jobs'), (r) => setJobs(r.jobs)), [run])
+  useEffect(load, [load])
+  return (
+    <View style={s.group}>
+      {jobs.map((j) => (
+        <View key={j.name} style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowText}>{(a.manage.jobNames as Record<string, string>)[j.name] ?? j.name}</Text>
+            <Text style={[s.hint, j.lastOk === false && { color: C.danger }]}>
+              {j.lastRunAt ? when(j.lastRunAt) : a.manage.never} {j.lastOk === false ? a.manage.jobFailed(j.attempts) : j.lastOk ? a.manage.jobOk : ''}
+            </Text>
+          </View>
+          <Button title={a.manage.runNow} kind="plain" onPress={() => run(() => rawApi().post(`/admin/jobs/${j.name}/run`), load)} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function AuditLog({ run }: { run: Run }) {
+  const [audit, setAudit] = useState<Audit[]>([])
+  useEffect(() => run(() => rawApi().get<{ audit: Audit[] }>('/admin/audit?offset=0&limit=30'), (r) => setAudit(r.audit)), [run])
+  return (
+    <View style={s.group}>
+      {audit.map((e, i) => (
+        <View key={i} style={[s.row, { flexDirection: 'column', alignItems: 'flex-start', gap: 2 }]}>
+          <Text style={s.rowText}>{e.actor} · {e.action} · {e.target}</Text>
+          <Text style={s.hint}>{when(e.at)}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+interface Entry {
+  id: string
+  title: string
+  icon: IconName
+  color: string
+  show: boolean
+  View: (props: { run: Run }) => React.ReactNode
+}
+
+/** The menu and its pages, grouped and drawn as on the web page. */
 export function Manage() {
   const { a } = useLang()
   const permissions = useChat((st) => st.permissions)
   const { run, unlockSheet } = useAdmin()
-  const pages = [
-    { id: 'users', title: a.manage.users, show: permissions.includes('users.read') },
-    { id: 'invites', title: a.manage.invites, show: permissions.includes('invites') },
-    { id: 'config', title: a.manage.config, show: permissions.includes('config') || permissions.includes('starter') },
-    { id: 'cards', title: a.manage.cards, show: permissions.includes('cards') },
-    { id: 'status', title: a.manage.status, show: permissions.includes('status') },
-  ].filter((p) => p.show)
-  const [page, setPage] = useState(pages[0]?.id ?? '')
+  const [page, setPage] = useState('')
+  const has = (p: string) => permissions.includes(p)
+  const groups: Entry[][] = [
+    [
+      { id: 'users', title: a.manage.users, icon: 'users', color: '#007aff', show: has('users.read'), View: Users },
+      { id: 'invites', title: a.manage.invites, icon: 'ticket', color: '#ff9500', show: has('invites'), View: Invites },
+      { id: 'cards', title: a.manage.cards, icon: 'contact', color: '#30b0c7', show: has('cards'), View: Cards },
+      { id: 'starter', title: a.manage.starter, icon: 'userCheck', color: '#ff2d55', show: has('starter'), View: Starter },
+      { id: 'config', title: a.manage.config, icon: 'slidersHorizontal', color: '#8e8e93', show: has('config'), View: Settings },
+    ],
+    [
+      { id: 'status', title: a.manage.status, icon: 'activity', color: '#34c759', show: has('status'), View: Status },
+      { id: 'jobs', title: a.manage.jobs, icon: 'timer', color: '#ff9500', show: has('jobs'), View: Jobs },
+      { id: 'audit', title: a.manage.audit, icon: 'scrollText', color: '#5856d6', show: has('audit'), View: AuditLog },
+    ],
+  ]
+  const open = groups.flat().find((p) => p.id === page && p.show)
+  // The phone's back button goes back to the menu; without this it would leave the app, which locks it.
+  useEffect(() => {
+    if (!page) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPage('')
+      return true
+    })
+    return () => back.remove()
+  }, [page])
   return (
     <View style={s.screen}>
-      <Header title={a.manage.title} />
-      <ScrollView horizontal style={{ flexGrow: 0, backgroundColor: C.card }}>
-        {pages.map((p) => <Button key={p.id} title={p.title} kind={page === p.id ? undefined : 'plain'} style={{ margin: 6 }} onPress={() => setPage(p.id)} />)}
-      </ScrollView>
-      <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-        {page === 'users' ? <Users run={run} /> : page === 'invites' ? <Invites run={run} /> : page === 'config' ? <Settings run={run} /> : page === 'cards' ? <Cards run={run} /> : page === 'status' ? <Status run={run} /> : null}
+      <Header title={open ? open.title : a.manage.title} back={open ? () => setPage('') : undefined} />
+      <ScrollView key={page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        {open ? (
+          <open.View run={run} />
+        ) : (
+          groups.map((rows, i) =>
+            rows.some((p) => p.show) ? (
+              <View key={i} style={s.group}>
+                {rows.filter((p) => p.show).map((p) => <MenuRow key={p.id} icon={p.icon} color={p.color} title={p.title} onPress={() => setPage(p.id)} />)}
+              </View>
+            ) : null,
+          )
+        )}
       </ScrollView>
       {unlockSheet}
     </View>

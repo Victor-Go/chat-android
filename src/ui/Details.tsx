@@ -7,7 +7,8 @@ import {
 import { contactLabel, hasPermission, nameText, useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { HANDLE_MAX, NICK_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
-import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
+import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, MenuRow, Name, Overlay, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
+import { Notebook } from './Notebook'
 
 const Page = ({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) => (
   <Overlay animationType="slide" onRequestClose={onClose}>
@@ -26,6 +27,7 @@ export function ContactInfo({ userId, onClose }: { userId: string; onClose: () =
   const isAdmin = useChat((st) => hasPermission(st, 'users.manage'))
   const [nick, setNick] = useState(contact?.nick ?? '')
   const [alias, setAlias] = useState(contact?.alias ?? '')
+  const [notebook, setNotebook] = useState(false)
   if (!contact) return null
   return (
     <Page title={a.contactInfo} onClose={onClose}>
@@ -35,6 +37,13 @@ export function ContactInfo({ userId, onClose }: { userId: string; onClose: () =
         <TitleBadge userId={userId} role={contact.role} />
         {contact.deleted ? <Tag text={a.deletedTag} /> : null}
       </View>
+      {/* The shared notebook is opened from here, as on the web page. */}
+      {contact.key && !contact.deleted ? (
+        <View style={s.group}>
+          <MenuRow icon="notebookPen" color="#ff9f0a" title={a.notebook.title} onPress={() => setNotebook(true)} />
+        </View>
+      ) : null}
+      {notebook && contact.key ? <Notebook conv={contact.convId} chatKey={contact.key} onClose={() => setNotebook(false)} /> : null}
       <Field label={a.nickLabel} value={nick} maxLength={NICK_MAX * 2} placeholder={a.nickPlaceholder(NICK_MAX)} onChangeText={setNick} />
       <Button title={a.saveNick} onPress={() => attempt(async () => { await setContactNick(userId, nick); onClose() })} />
       {isAdmin && contact.role !== 'admin' && !contact.deleted ? (

@@ -9,6 +9,7 @@ import { Audio, onNative, Shell } from '../native'
 import { setCovered } from '../platform/browser'
 import { connect, server } from './server'
 import { askToNotify, listen, resumeFromAlerts } from './alerts'
+import { askAtFirstStart } from './permissions'
 import { forget, registration } from './device'
 import { words } from './words'
 
@@ -102,6 +103,7 @@ export async function start(): Promise<void> {
   await connect()
   touched()
   await signedOutScreen(null)
+  void askAtFirstStart()
 
   onNative('chatLeft', leave)
   onNative('chatScreenOff', leave)

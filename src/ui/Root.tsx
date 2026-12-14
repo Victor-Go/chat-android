@@ -11,7 +11,8 @@ import { Shell as Native } from '../native'
 import { Call } from './Call'
 import { Chats } from './Chats'
 import { Conversation } from './Conversation'
-import { Button, C, confirm, Dialogs, dropDialogs, s, Unread } from './kit'
+import { Icon } from './icons'
+import { Avatar, Button, C, confirm, Dialogs, dropDialogs, s, Unread } from './kit'
 import { Manage } from './Manage'
 import { Me } from './Me'
 import { Setup, Unlock } from './Pin'
@@ -25,6 +26,7 @@ function Main() {
   const section = useChat((st) => st.section)
   const activeConv = useChat((st) => st.activeConv)
   const unread = useChat(totalUnread)
+  const me = useChat((st) => st.me?.userId)
   const canManage = useChat((st) => st.permissions.length > 0) && !pin
   const welcome = useChat((st) => st.welcome)
   const popup = useChat((st) => st.popup)
@@ -61,9 +63,16 @@ function Main() {
       {activeConv ? null : (
         <View style={{ flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
           {tabs.map(([id, title]) => (
-            <Pressable key={id} accessibilityRole="tab" onPress={() => useChat.setState({ section: id })} style={{ flex: 1, paddingVertical: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-              <Text style={{ fontSize: 15, color: section === id ? C.accent : C.dim, fontWeight: section === id ? '600' : '400' }}>{title}</Text>
-              {id === 'contacts' ? <Unread n={unread} /> : null}
+            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: section === id }} onPress={() => useChat.setState({ section: id })} style={{ flex: 1, paddingVertical: 6, justifyContent: 'center', alignItems: 'center', gap: 2 }}>
+              <View>
+                {id === 'me' && me ? <Avatar userId={me} size={24} /> : <Icon name={id === 'contacts' ? 'messageCircle' : id === 'me' ? 'user' : 'shield'} size={24} color={section === id ? C.accent : C.dim} />}
+                {id === 'contacts' && unread > 0 ? (
+                  <View style={{ position: 'absolute', top: -6, left: 16 }}>
+                    <Unread n={unread} />
+                  </View>
+                ) : null}
+              </View>
+              <Text style={{ fontSize: 12, color: section === id ? C.accent : C.dim }}>{title}</Text>
             </Pressable>
           ))}
         </View>
