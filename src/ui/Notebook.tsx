@@ -7,7 +7,7 @@ import { useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { NOTE_MAX } from '../../chat-front/src/chat/validation'
 import { touched } from '../app/lock'
-import { attempt, Button, confirm, Header, Overlay, s, toast } from './kit'
+import { C, attempt, Button, confirm, Header, Overlay, s, toast } from './kit'
 
 export function Notebook({ conv, chatKey, onClose }: { conv: string; chatKey: Uint8Array; onClose: () => void }) {
   const { a } = useLang()
@@ -102,6 +102,7 @@ export function Notebook({ conv, chatKey, onClose }: { conv: string; chatKey: Ui
                   touched()
                   setDraft(t)
                 }}
+                placeholderTextColor={C.dim}
                 style={[s.input, { minHeight: 200, textAlignVertical: 'top' }]}
               />
               <Text style={s.hint}>{a.charCount([...draft].length, NOTE_MAX)}</Text>

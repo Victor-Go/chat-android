@@ -211,7 +211,7 @@ export function Call({ small }: { small?: boolean }) {
   )
   // Over everything, also over a page opened earlier; when the app is covered, the unlock bar has to lie over it instead.
   return small ? (
-    <Overlay color={DARK} animationType="fade" onRequestClose={() => { if (talking) setFolded(true) }}>
+    <Overlay color={DARK} swipe={false} animationType="fade" onRequestClose={() => { if (talking) setFolded(true) }}>
       {screen}
     </Overlay>
   ) : (

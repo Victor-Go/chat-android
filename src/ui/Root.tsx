@@ -1,7 +1,7 @@
 /** Which screen is in front: sign-in, the codes, or the app itself. */
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, StatusBar, Text, View } from 'react-native'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, StatusBar, Text, useColorScheme, View } from 'react-native'
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { openConversation, resumeView } from '../../chat-front/src/chat/client'
 import { totalUnread, useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
@@ -14,9 +14,11 @@ import { Conversation } from './Conversation'
 import { Icon } from './icons'
 import { Avatar, Button, C, confirm, Dialogs, dropDialogs, s, Unread } from './kit'
 import { Manage } from './Manage'
+import { MessagePopup } from './MessagePopup'
 import { Me } from './Me'
 import { Setup, Unlock } from './Pin'
 import { SignIn } from './SignIn'
+import { applyTheme } from './theme'
 
 type Section = 'contacts' | 'me' | 'manage'
 
@@ -29,9 +31,6 @@ function Main() {
   const me = useChat((st) => st.me?.userId)
   const canManage = useChat((st) => st.permissions.length > 0) && !pin
   const welcome = useChat((st) => st.welcome)
-  const popup = useChat((st) => st.popup)
-  const contacts = useChat((st) => st.contacts)
-  const groups = useChat((st) => st.groups)
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -48,18 +47,13 @@ function Main() {
     void confirm({ title: a.welcomeTitle, body: a.welcomeIme, yes: a.welcomeOk }).then(() => useChat.setState({ welcome: false }))
   }, [welcome])
 
-  const from = popup ? (contacts.find((c) => c.convId === popup.conv)?.handle ?? groups.find((g) => g.id === popup.conv)?.name ?? '') : ''
   const tabs: [Section, string][] = [['contacts', a.tabContacts], ['me', a.tabMe], ...(canManage ? ([['manage', a.tabManagement]] as [Section, string][]) : [])]
   return (
     <View style={s.screen}>
       <View style={{ flex: 1 }}>
         {activeConv ? <Conversation key={activeConv} conv={activeConv} /> : section === 'me' ? <Me pin={pin} /> : section === 'manage' && canManage ? <Manage /> : <Chats />}
       </View>
-      {popup && popup.conv !== activeConv ? (
-        <Pressable style={[s.toast, { top: 60, bottom: undefined }]} onPress={() => void openConversation(popup.conv)}>
-          <Text style={{ color: '#fff' }}>{a.notifyTitle(from)}</Text>
-        </Pressable>
-      ) : null}
+      <MessagePopup />
       {activeConv ? null : (
         <View style={{ flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
           {tabs.map(([id, title]) => (
@@ -122,16 +116,33 @@ function Front() {
   )
 }
 
+/**
+ * Keeps what is typed into above the keyboard. The avoiding view measures itself from the top of the safe area while the keyboard
+ * is measured from the top of the screen, so the status bar's height has to be added, or the field ends up behind the keys.
+ */
+function AboveKeyboard({ children }: { children: ReactNode }) {
+  const inset = useSafeAreaInsets()
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={inset.top}>
+      {children}
+    </KeyboardAvoidingView>
+  )
+}
+
 export default function Root() {
+  const dark = useColorScheme() === 'dark'
+  const settings = useChat((st) => st.section !== 'contacts' && !st.activeConv)
+  // Before anything below draws: all of it is drawn again when this changes, with nothing lost.
+  applyTheme(dark, settings)
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={{ flex: 1, backgroundColor: C.card }}>
         {/* Every touch counts as use, for the idle lock. */}
         <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          <AboveKeyboard>
             <Front />
-          </KeyboardAvoidingView>
+          </AboveKeyboard>
           <Dialogs />
         </View>
       </SafeAreaView>

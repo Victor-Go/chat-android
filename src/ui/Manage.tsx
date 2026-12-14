@@ -14,7 +14,7 @@ import { Shell } from '../native'
 import { useWords } from '../app/words'
 import { dateTime } from '../app/dates'
 import type { IconName } from './icons'
-import { Avatar, Button, C, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
+import { Avatar, Button, C, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, SwipeBack, Tag, TitleBadge, toast } from './kit'
 
 interface AdminUser {
   userId: string
@@ -448,6 +448,7 @@ export function Manage() {
     return () => back.remove()
   }, [page])
   return (
+    <SwipeBack onBack={open ? () => setPage('') : undefined}>
     <View style={s.screen}>
       <Header title={open ? open.title : a.manage.title} back={open ? () => setPage('') : undefined} />
       <ScrollView key={page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
@@ -465,5 +466,6 @@ export function Manage() {
       </ScrollView>
       {unlockSheet}
     </View>
+    </SwipeBack>
   )
 }

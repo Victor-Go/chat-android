@@ -21,24 +21,25 @@ import { formatDuration } from '../../chat-front/src/chat/voice'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
 import { Media, Shell } from '../native'
-import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery } from './kit'
+import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery, SwipeBack, SystemCard } from './kit'
 import { record, type Recording } from './recorder'
 import { Icon } from './icons'
 import { ContactInfo, GroupInfo } from './Details'
 
 const noMessages: Msg[] = []
 
-function Body({ text, onLink }: { text: string; onLink: (url: string) => void }) {
+function Body({ text, mine, onLink }: { text: string; mine: boolean; onLink: (url: string) => void }) {
+  const color = mine ? C.mineText : C.text
   return (
     <>
       {splitBlocks(text).map((block, i) => (
-        <Text key={i} style={[{ fontSize: 16, color: C.text }, block.quote && { color: C.dim, fontStyle: 'italic' }]}>
+        <Text key={i} style={[{ fontSize: 16, color }, block.quote && { color: mine ? C.mineText : C.dim, fontStyle: 'italic' }]}>
           {block.quote ? '❝ ' : ''}
           {splitBold(block.text).map((piece, j) => (
             <Text key={j} style={piece.bold ? { fontWeight: '700' } : undefined}>
               {splitLinks(piece.text).map((part, k) =>
                 part.href ? (
-                  <Text key={k} style={{ color: C.accent, textDecorationLine: 'underline' }} onPress={() => onLink(part.href as string)}>
+                  <Text key={k} style={{ color: mine ? C.mineText : C.accent, textDecorationLine: 'underline' }} onPress={() => onLink(part.href as string)}>
                     {part.text}
                   </Text>
                 ) : (
@@ -217,13 +218,13 @@ export function Conversation({ conv }: { conv: string }) {
     const p = msg.payload
     if (msg.deleted) return <Text style={s.hint}>{a.messageDeleted}</Text>
     if (!p) return <Text style={s.hint}>{msg.lost === 'destroyed' ? a.undecryptable : a.unverified}</Text>
-    if (p.k === 'text') return <Body text={p.text} onLink={(u) => void openLink(u)} />
+    if (p.k === 'text') return <Body text={p.text} mine={msg.mine} onLink={(u) => void openLink(u)} />
     if (p.k === 'voice') {
       const on = playing?.includes(msg.id)
       return (
         <Pressable onPress={() => (on ? stopVoice() : attempt(() => playVoiceMessage(conv, msg)))} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 130 }}>
-          <Icon name={on ? 'pause' : 'play'} size={18} color={C.accent} />
-          <Text style={s.rowText}>{a.voiceShort} {formatDuration(p.voice.ms)}</Text>
+          <Icon name={on ? 'pause' : 'play'} size={18} color={msg.mine ? C.mineAccent : C.accent} />
+          <Text style={[s.rowText, msg.mine && { color: C.mineText }]}>{a.voiceShort} {formatDuration(p.voice.ms)}</Text>
         </Pressable>
       )
     }
@@ -234,10 +235,17 @@ export function Conversation({ conv }: { conv: string }) {
     const missed = !msg.mine && (c.outcome === 'noanswer' || c.outcome === 'cancelled')
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name={c.outcome === 'answered' ? 'phone' : missed ? 'phoneMissed' : 'phoneOff'} size={18} color={missed ? C.danger : C.text} />
-        <Text style={[s.rowText, missed && { color: C.danger }]}>{label}</Text>
+        <Icon name={c.outcome === 'answered' ? 'phone' : missed ? 'phoneMissed' : 'phoneOff'} size={18} color={missed ? C.danger : msg.mine ? C.mineText : C.text} />
+        <Text style={[s.rowText, msg.mine && { color: C.mineText }, missed && { color: C.danger }]}>{label}</Text>
       </View>
     )
+  }
+
+  /** Who wrote it, as a card without a text names them. */
+  const sender = (msg: Msg): string => {
+    if (msg.mine) return me ? nameText(me.handle) : ''
+    const who = names.get(msg.senderId) ?? contact
+    return who ? nameText(who.handle, who.aliased) : ''
   }
 
   const item = ({ item: msg, index }: { item: Msg; index: number }) => {
@@ -248,7 +256,15 @@ export function Conversation({ conv }: { conv: string }) {
     return (
       <View>
         {day ? <Text style={[s.hint, { textAlign: 'center', marginVertical: 8 }]}>{dayLine(msg.time, Date.now(), lang, { today: a.today, yesterday: a.yesterday })}</Text> : null}
-        {msg.kind ? (
+        {msg.deleted || (!msg.kind && !msg.payload) ? (
+          <SystemCard
+            icon={msg.deleted ? 'trash2' : msg.lost === 'destroyed' ? 'shieldOff' : 'shieldAlert'}
+            warn={!msg.deleted && msg.lost !== 'destroyed'}
+            plain={msg.deleted}
+            title={msg.deleted ? a.messageDeleted : msg.lost === 'destroyed' ? a.undecryptable : a.unverified}
+            detail={`${sender(msg)} · ${clock(msg.time, lang)}`}
+          />
+        ) : msg.kind ? (
           <Official msg={msg} />
         ) : (
           <Pressable
@@ -256,8 +272,8 @@ export function Conversation({ conv }: { conv: string }) {
             onLongPress={() => (picked ? toggle(msg) : setMenu(msg))}
             style={{ flexDirection: 'row', justifyContent: msg.mine ? 'flex-end' : 'flex-start', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chosen ? C.line : 'transparent', gap: 6 }}
           >
-            {group && !msg.mine ? <Avatar userId={msg.senderId} size={30} role={msg.role} /> : null}
-            <View style={{ maxWidth: width * 0.76 }}>
+            {!msg.mine ? <Avatar userId={msg.senderId} size={32} role={msg.role} /> : null}
+            <View style={{ maxWidth: width * 0.7 }}>
               {group && !msg.mine ? (
                 <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
                   <Text style={s.hint}>{member ? contactLabel({ ...member, nick: useChat.getState().contacts.find((c) => c.userId === msg.senderId)?.nick }) : ''}</Text>
@@ -276,6 +292,7 @@ export function Conversation({ conv }: { conv: string }) {
                 ) : null}
               </View>
             </View>
+            {msg.mine ? <Avatar userId={msg.senderId} size={32} role={msg.role} /> : null}
           </Pressable>
         )}
       </View>
@@ -283,9 +300,12 @@ export function Conversation({ conv }: { conv: string }) {
   }
 
   const query = group ? mentionQuery(text, caret) : null
-  const suggestions = query ? suggest((group?.members ?? []).filter((g) => g.userId !== me?.userId).map((g) => g.handle), query.query) : []
+  // What is offered, and written into the message, is the name the people in the group see: the code name when there is one. An
+  // administrator knows the real handle too, and must not put it where members read it.
+  const suggestions = query ? suggest((group?.members ?? []).filter((g) => g.userId !== me?.userId).map((g) => g.alias ?? g.handle), query.query) : []
 
   return (
+    <SwipeBack onBack={() => (picked ? setPicked(null) : void openConversation(null))}>
     <View style={s.screen}>
       {picked ? (
         <Header title={a.selectedCount(picked.length)} back={() => setPicked(null)}>
@@ -296,9 +316,17 @@ export function Conversation({ conv }: { conv: string }) {
           backIcon="arrowLeft"
           back={() => void openConversation(null)}
           title={
-            <Pressable onPress={() => (contact || group) && setInfo(true)}>
-              <Name text={title} style={s.title} />
-              {group ? <Text style={s.hint}>{a.memberCount(group.members.length)}</Text> : null}
+            <Pressable onPress={() => (contact || group) && setInfo(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Avatar userId={official ? OFFICIAL_ID : (contact?.userId ?? group?.id ?? conv)} size={36} role={contact?.role} />
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flexShrink: 1 }}>
+                    <Name text={title} style={s.title} />
+                  </View>
+                  {contact ? <TitleBadge userId={contact.userId} role={contact.role} /> : null}
+                </View>
+                <Text style={[s.hint, { fontSize: 12 }]} numberOfLines={1}>{official ? a.officialNote : group ? a.memberCount(group.members.length) : a.encryptedNote}</Text>
+              </View>
             </Pressable>
           }
         >
@@ -387,7 +415,7 @@ export function Conversation({ conv }: { conv: string }) {
         {menu && canDelete(menu, moderator, noDelete) ? (
           <>
             <Button title={a.deleteConfirm} kind="plain" onPress={() => { const seq = menu.seq; setMenu(null); void remove([seq]) }} />
-            <Button title={a.deleteSelected + '…'} kind="plain" onPress={() => { setPicked([menu.seq]); setMenu(null) }} />
+            <Button title={w.selectMany} kind="plain" onPress={() => { setPicked([menu.seq]); setMenu(null) }} />
           </>
         ) : null}
         <Button title={a.cancel} kind="plain" onPress={() => setMenu(null)} />
@@ -402,5 +430,6 @@ export function Conversation({ conv }: { conv: string }) {
       {info && contact ? <ContactInfo userId={contact.userId} onClose={() => setInfo(false)} /> : null}
       {info && group ? <GroupInfo gid={group.id} onClose={() => setInfo(false)} /> : null}
     </View>
+    </SwipeBack>
   )
 }

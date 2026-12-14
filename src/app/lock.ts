@@ -1,7 +1,7 @@
 /** When the app locks, and which screen is in front. */
 import { AppState as Activity } from 'react-native'
 import { create } from 'zustand'
-import { callInProgress, lock as signOut } from '../../chat-front/src/chat/client'
+import { callInProgress, lock as signOut, touch } from '../../chat-front/src/chat/client'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { useChat } from '../../chat-front/src/chat/store'
@@ -32,6 +32,8 @@ export const useApp = create<AppState>(() => ({ screen: 'loading', notice: null,
 let lastTouch = 0
 export const touched = (): void => {
   lastTouch = Shell.elapsed()
+  // The server ends a session nobody is heard from (at most once a minute goes out).
+  touch()
 }
 
 const cover = (on: boolean) => {

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { acceptRequest, createGroup, declineRequest, openConversation, requestContact } from '../../chat-front/src/chat/client'
 import { OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
-import { contactLabel, hasPermission, nameText, useChat } from '../../chat-front/src/chat/store'
+import { contactLabel, hasPermission, nameText, useChat, adminsToOffer } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { checkHandle, HANDLE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
 import { useApp } from '../app/lock'
@@ -123,8 +123,8 @@ export function Chats() {
           // Adding is switched off: only the administrators can still be asked.
           <>
             <Text style={s.hint}>{account.globalContactsBlocked ? a.contactsOffGlobal : a.contactsOffSelf}</Text>
-            <Text style={s.hint}>{adminList.length ? a.addAdminHint : a.addAdminNone}</Text>
-            {adminList
+            <Text style={s.hint}>{adminsToOffer(adminList).some((x) => !contacts.some((c) => c.userId === x.userId)) ? a.addAdminHint : a.addAdminNone}</Text>
+            {adminsToOffer(adminList)
               .filter((x) => !contacts.some((c) => c.userId === x.userId))
               .map((x) => (
                 <Button key={x.userId} title={nameText(x.handle)} kind="plain" busy={busy} onPress={() => void add(x.handle)} />

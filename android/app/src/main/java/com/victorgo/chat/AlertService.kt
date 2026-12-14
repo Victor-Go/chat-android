@@ -87,10 +87,12 @@ class AlertService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     channels() // their names follow the language the app last had
+    // Android asks for a notification while the service runs. It is kept apart from the ones that bring news.
     val status =
         Notification.Builder(this, STATUS)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle(text.optString("on", "Alerts are on"))
+            .setGroup(STATUS)
+            .setContentTitle(text.optString("on", "Waiting for messages"))
             .setContentIntent(open())
             .setOngoing(true)
             .build()
@@ -345,7 +347,10 @@ class AlertService : Service() {
     manager.notify(id, notification) // without the permission nothing is shown
   }
 
-  private fun message() = show(ID_MESSAGE, plain(MESSAGES, text.optString("message", "New message")))
+  private fun message() {
+    show(ID_MESSAGE, plain(MESSAGES, text.optString("message", "New message")))
+    Alerts.wake(this)
+  }
 
   private fun ringing() {
     val ignore =
@@ -365,6 +370,7 @@ class AlertService : Service() {
             .build()
     call.flags = call.flags or Notification.FLAG_INSISTENT // rings until it is dealt with or the time is up
     show(ID_CALL, call)
+    Alerts.wake(this)
     handler.removeCallbacks(unanswered)
     handler.postDelayed(unanswered, Alerts.RING_MS)
   }
@@ -399,7 +405,7 @@ class AlertService : Service() {
     private const val MESSAGES = "alerts.messages"
     private const val CALLS = "alerts.calls"
     private const val ID_STATUS = 10
-    private const val ID_MESSAGE = 11
+    private const val ID_MESSAGE = Alerts.ID_MESSAGE
     private const val ID_CALL = 12
     private const val ID_MISSED = 13
     // The server closes a socket that says nothing for ten minutes.

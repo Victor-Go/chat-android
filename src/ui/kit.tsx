@@ -1,32 +1,19 @@
 /** The few building blocks every screen uses. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ModalProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ModalProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
 import { Icon, type IconName } from './icons'
+import { C, themed } from './theme'
 import { touched } from '../app/lock'
-import { avatarUri } from '../../chat-front/src/chat/avatar'
+import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { badgeOf, useChat } from '../../chat-front/src/chat/store'
 
-export const C = {
-  bg: '#f2f2f7',
-  card: '#ffffff',
-  text: '#111114',
-  dim: '#6e6e73',
-  line: '#d9d9de',
-  accent: '#0a7aff',
-  danger: '#d70015',
-  ok: '#1d8a4e',
-  mine: '#cfe6ff',
-  theirs: '#ffffff',
-  admin: '#1d6fe0',
-  owner: '#b8860b',
-  tag: '#2e7d4f',
-}
+export { C }
 
 export const useA = () => appMessages[useLangStore((s) => s.lang)]
 export const a = () => appMessages[useLangStore.getState().lang]
@@ -37,7 +24,7 @@ export const errorText = (e: unknown): string => {
   return errors[e instanceof ApiError ? e.code : 'internal'] ?? errors.internal
 }
 
-export const s = StyleSheet.create({
+export const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 8, backgroundColor: C.card, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   headerTitle: { flex: 1, paddingHorizontal: 6 },
@@ -49,7 +36,7 @@ export const s = StyleSheet.create({
   button: { backgroundColor: C.accent, borderRadius: 10, minHeight: 46, paddingVertical: 8, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   buttonPlain: { backgroundColor: 'transparent', minHeight: 40 },
   buttonDanger: { backgroundColor: C.danger },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600', textAlign: 'center', includeFontPadding: false },
+  buttonText: { color: C.onAccent, fontSize: 16, fontWeight: '600', textAlign: 'center', includeFontPadding: false },
   input: { backgroundColor: C.card, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: C.text },
   label: { color: C.dim, fontSize: 13, marginBottom: 4 },
   hint: { color: C.dim, fontSize: 13, lineHeight: 18 },
@@ -65,7 +52,7 @@ export const s = StyleSheet.create({
   veil: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: C.card, borderRadius: 14, padding: 16, gap: 10, maxHeight: '85%' },
   toast: { position: 'absolute', left: 20, right: 20, bottom: 90, backgroundColor: 'rgba(20,20,24,0.92)', borderRadius: 10, padding: 12 },
-})
+}))
 
 export function Button({ title, onPress, kind, disabled, busy, style }: { title: string; onPress: () => void; kind?: 'plain' | 'danger'; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
@@ -75,7 +62,7 @@ export function Button({ title, onPress, kind, disabled, busy, style }: { title:
       disabled={disabled || busy}
       style={({ pressed }) => [s.button, kind === 'plain' && s.buttonPlain, kind === 'danger' && s.buttonDanger, (disabled || busy || pressed) && { opacity: 0.5 }, style]}
     >
-      {busy ? <ActivityIndicator color={kind === 'plain' ? C.accent : '#fff'} /> : <Text style={[s.buttonText, kind === 'plain' && { color: C.accent }]}>{title}</Text>}
+      {busy ? <ActivityIndicator color={kind === 'plain' ? C.accent : kind === 'danger' ? '#fff' : C.onAccent} /> : <Text style={[s.buttonText, kind === 'danger' && { color: '#fff' }, kind === 'plain' && { color: C.accent }]}>{title}</Text>}
     </Pressable>
   )
 }
@@ -175,12 +162,47 @@ export function Name({ text, style, center }: { text: string; style?: StyleProp<
   )
 }
 
+/** The gold ring of the person in charge: bands of light and dark gold that turn, behind the picture. */
+function GoldRing({ size }: { size: number }) {
+  const turn = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 3000, easing: Easing.linear, useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [turn])
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+  return (
+    <Animated.View style={{ position: 'absolute', width: size, height: size, transform: [{ rotate }] }}>
+      <SvgXml width={size} height={size} xml={GOLD} />
+    </Animated.View>
+  )
+}
+
+const GOLD =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5a00"/><stop offset="0.3" stop-color="#e8b923"/><stop offset="0.5" stop-color="#fff3b8"/><stop offset="0.7" stop-color="#e8b923"/><stop offset="1" stop-color="#8a5a00"/></linearGradient></defs><circle cx="1" cy="1" r="1" fill="url(#g)"/></svg>'
+
+/** Every avatar wears a ring, as on the web page: the theme's blue, gold for an administrator. The official channel wears none. */
 export function Avatar({ userId, size = 40, role }: { userId: string; size?: number; role?: string }) {
-  const owner = useChat((st) => badgeOf(st.admins, userId, role) === 'owner')
+  const badge = useChat((st) => badgeOf(st.admins, userId, role))
   const uri = avatarUri(userId)
   const xml = decodeURIComponent(uri.slice(uri.indexOf(',') + 1))
+  const big = size >= 60
+  if (badge === 'owner') {
+    const ring = big ? 3 : 2
+    return (
+      <View style={[{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', padding: ring }, styles.glow]}>
+        <View style={{ position: 'absolute', top: 0, left: 0 }}>
+          <GoldRing size={size} />
+        </View>
+        <View style={{ flex: 1, borderRadius: size / 2, overflow: 'hidden' }}>
+          <SvgXml xml={xml} width="100%" height="100%" />
+        </View>
+      </View>
+    )
+  }
+  const ring = userId === OFFICIAL_ID ? 0 : big ? 3 : 2
   return (
-    <View style={[{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }, owner && { borderWidth: 2, borderColor: C.owner }]}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: ring, borderColor: badge === 'none' ? C.accent : C.owner }}>
       <SvgXml xml={xml} width="100%" height="100%" />
     </View>
   )
@@ -218,14 +240,16 @@ export const Unread = ({ n, mention }: { n: number; mention?: boolean }) =>
   ) : null
 
 /** A page or panel over the app. Its touches never reach the app's root view, so it counts them as use itself. */
-export function Overlay({ children, color = C.card, ...props }: Omit<ModalProps, 'visible'> & { color?: string }) {
+export function Overlay({ children, color = C.card, swipe = true, ...props }: Omit<ModalProps, 'visible'> & { color?: string; swipe?: boolean }) {
   // Such a window reaches under the system's bars: what is in it has to stay between them.
   const inset = useSafeAreaInsets()
   return (
     <Modal visible statusBarTranslucent navigationBarTranslucent {...props}>
-      <View style={{ flex: 1, backgroundColor: color, paddingTop: inset.top, paddingBottom: inset.bottom }} onTouchStart={touched}>
-        {children}
-      </View>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <View style={{ flex: 1, backgroundColor: color, paddingTop: inset.top, paddingBottom: inset.bottom }} onTouchStart={touched}>
+          <SwipeBack onBack={swipe && props.onRequestClose ? () => props.onRequestClose?.(undefined as never) : undefined}>{children}</SwipeBack>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }
@@ -233,6 +257,7 @@ export function Overlay({ children, color = C.card, ...props }: Omit<ModalProps,
 export function Sheet({ visible, onClose, children, title }: { visible: boolean; onClose: () => void; children: ReactNode; title?: string }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Pressable style={s.veil} onPress={onClose} onTouchStart={touched}>
         <Pressable style={s.sheet} onPress={() => undefined}>
           {title ? <Text style={s.title}>{title}</Text> : null}
@@ -241,6 +266,7 @@ export function Sheet({ visible, onClose, children, title }: { visible: boolean;
           </ScrollView>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }
@@ -302,3 +328,50 @@ export function Dialogs() {
     </>
   )
 }
+
+/** A message that has no text to show (deleted, destroyed, not verified): a card in the middle that no message could imitate. */
+export function SystemCard({ icon, title, detail, warn, plain }: { icon: IconName; title: string; detail: string; warn?: boolean; plain?: boolean }) {
+  // As on the web page: a deleted message is quiet grey, one that cannot be trusted or read stands out.
+  const color = plain ? C.dim : warn ? '#c77700' : '#ff3b30'
+  const look = plain
+    ? { borderColor: C.line, borderStyle: 'solid' as const, backgroundColor: 'transparent' }
+    : { borderColor: warn ? '#ff9500' : color, backgroundColor: warn ? 'rgba(255,149,0,0.08)' : 'rgba(255,59,48,0.07)' }
+  return (
+    <View style={[styles.card, look]}>
+      <Icon name={icon} size={16} color={color} />
+      <Text style={{ color, fontSize: 13, fontWeight: '700' }}>{title}</Text>
+      <Text style={{ color, fontSize: 12, opacity: 0.75 }}>{detail}</Text>
+    </View>
+  )
+}
+
+/** A swipe to the right goes back. The page follows the finger; a short or slanted swipe is not one, and lists keep scrolling. */
+export function SwipeBack({ onBack, children }: { onBack?: () => void; children: ReactNode }) {
+  const x = useRef(new Animated.Value(0)).current
+  const back = useRef(onBack)
+  back.current = onBack
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_e, g) => !!back.current && g.dx > 24 && Math.abs(g.dy) < g.dx / 2,
+      onPanResponderMove: (_e, g) => x.setValue(Math.max(0, g.dx)),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: (_e, g) => {
+        if (g.dx > 90 || (g.dx > 40 && g.vx > 0.6)) {
+          x.setValue(0)
+          back.current?.()
+        } else Animated.spring(x, { toValue: 0, useNativeDriver: true }).start()
+      },
+      onPanResponderTerminate: () => x.setValue(0),
+    }),
+  ).current
+  return (
+    <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateX: x }] }}>
+      {children}
+    </Animated.View>
+  )
+}
+
+const styles = themed(() => ({
+  glow: { elevation: 3, shadowColor: '#f0b428' },
+  card: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 8, marginVertical: 6, paddingVertical: 6, paddingHorizontal: 14, maxWidth: '92%', borderWidth: 1, borderStyle: 'dashed', borderRadius: 10 },
+}))

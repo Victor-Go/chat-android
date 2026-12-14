@@ -3,6 +3,7 @@ package com.victorgo.chat
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +15,20 @@ import org.json.JSONObject
 object Alerts {
   /** How long a call rings (the web client's ring time). */
   const val RING_MS = 45_000L
+
+  const val ID_MESSAGE = 11
+
+  /** Lights a dark screen for a few seconds, so that a notification can be seen. */
+  @Suppress("DEPRECATION")
+  fun wake(context: Context) {
+    val power = context.getSystemService(PowerManager::class.java)
+    if (power.isInteractive) return
+    power
+        .newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+            "chat:alert")
+        .acquire(3_000)
+  }
 
   private val held = mutableListOf<String>()
   private var callId: String? = null

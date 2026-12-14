@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, Text } from 'react-native'
 import { openConversation } from '../../chat-front/src/chat/client'
-import { nameText, useChat, type ChatState } from '../../chat-front/src/chat/store'
+import { contactLabel, useChat, type ChatState } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { s } from './kit'
 
@@ -22,7 +22,7 @@ export function CallNotice({ onOpen }: { onOpen: () => void }) {
   const [conv, setConv] = useState<string | null>(null)
   const name = useChat((st) => {
     const contact = st.contacts.find((c) => c.convId === conv)
-    if (contact) return nameText(contact.handle, contact.aliased)
+    if (contact) return contactLabel(contact)
     return st.groups.find((g) => g.id === conv)?.name ?? (conv === st.official ? a.officialTitle : '')
   })
   useEffect(

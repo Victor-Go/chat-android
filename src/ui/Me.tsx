@@ -76,6 +76,7 @@ function Favorites({ onClose }: { onClose: () => void }) {
             maxLength={NOTE_MAX}
             autoComplete="off"
             placeholder={a.notePlaceholder(NOTE_MAX)}
+            placeholderTextColor={C.dim}
             onChangeText={(t) => setEditing((e) => e && { ...e, text: t })}
             style={[s.input, { minHeight: 120, textAlignVertical: 'top' }]}
           />
@@ -208,8 +209,8 @@ export function Me({ pin }: { pin: boolean }) {
     void refreshUsage().catch(() => {})
   }, [])
   if (!me) return null
+  // At once, as on the web page: what it deletes comes back with the next password sign-in.
   const signOut = async () => {
-    if (!(await confirm({ title: w.removePhone, body: w.removePhoneConfirm, danger: true, yes: a.logout }))) return
     await remove()
     await lockNow()
     useApp.setState({ screen: 'password', notice: null })

@@ -44,7 +44,7 @@ export function ContactInfo({ userId, onClose }: { userId: string; onClose: () =
         </View>
       ) : null}
       {notebook && contact.key ? <Notebook conv={contact.convId} chatKey={contact.key} onClose={() => setNotebook(false)} /> : null}
-      <Field label={a.nickLabel} value={nick} maxLength={NICK_MAX * 2} placeholder={a.nickPlaceholder(NICK_MAX)} onChangeText={setNick} />
+      <Field label={a.nickLabel} value={nick} maxLength={NICK_MAX * 2} placeholder={a.nickPlaceholder(NICK_MAX)} onChangeText={(t) => setNick(Array.from(t).slice(0, NICK_MAX).join(''))} />
       <Button title={a.saveNick} onPress={() => attempt(async () => { await setContactNick(userId, nick); onClose() })} />
       {isAdmin && contact.role !== 'admin' && !contact.deleted ? (
         <>
