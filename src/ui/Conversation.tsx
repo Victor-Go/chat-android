@@ -11,7 +11,7 @@ import { errorOf } from '../../chat-front/src/chat/i18nApp'
 import { splitLinks } from '../../chat-front/src/chat/links'
 import { applyMention, mentionQuery, suggest } from '../../chat-front/src/chat/mentions'
 import { cardStatus, officialText, parseCard } from '../../chat-front/src/chat/official'
-import { splitBlocks, splitBold } from '../../chat-front/src/chat/richText'
+import { quoteInto, splitBlocks, splitBold } from '../../chat-front/src/chat/richText'
 import { canDelete, DELETE_MAX, deletionOff, moderatesGroup } from '../../chat-front/src/chat/selection'
 import { contactLabel, nameText, useChat, type Msg } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
@@ -22,6 +22,7 @@ import { useWords } from '../app/words'
 import { Media, Shell } from '../native'
 import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, s, Sheet, TitleBadge, toast } from './kit'
 import { record, type Recording } from './recorder'
+import { Notebook } from './Notebook'
 import { ContactInfo, GroupInfo } from './Details'
 
 const noMessages: Msg[] = []
@@ -130,6 +131,7 @@ export function Conversation({ conv }: { conv: string }) {
   const [menu, setMenu] = useState<Msg | null>(null)
   const [picked, setPicked] = useState<number[] | null>(null)
   const [info, setInfo] = useState(false)
+  const [notebook, setNotebook] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
   const [recording, setRecording] = useState<Recording | null>(null)
   const [seconds, setSeconds] = useState(0)
@@ -288,6 +290,7 @@ export function Conversation({ conv }: { conv: string }) {
           }
         >
           {contact && !contact.deleted && contact.key && account.canCall ? <HeaderButton title="📞" onPress={() => attempt(() => startCall(contact.userId))} /> : null}
+          {contact && !contact.deleted && contact.key ? <HeaderButton title="📓" onPress={() => setNotebook(true)} /> : null}
           {contact || group ? <HeaderButton title="ⓘ" onPress={() => setInfo(true)} /> : null}
         </Header>
       )}
@@ -346,6 +349,17 @@ export function Conversation({ conv }: { conv: string }) {
         {menu?.payload?.k === 'text' && !menu.deleted ? (
           <Button title={w.copy} kind="plain" onPress={() => { Shell.copy((menu.payload as { text: string }).text); setMenu(null); toast(w.copied) }} />
         ) : null}
+        {menu?.payload?.k === 'text' && !menu.deleted && !cannotWrite ? (
+          <Button
+            title={w.quote}
+            kind="plain"
+            onPress={() => {
+              const next = quoteInto(text, (menu.payload as { text: string }).text)
+              setMenu(null)
+              if (next !== null) typed(next)
+            }}
+          />
+        ) : null}
         {menu?.payload && menu.payload.k !== 'call' && !menu.deleted && menu.status === 'sent' ? (
           <Button
             title={a.favorite}
@@ -373,6 +387,7 @@ export function Conversation({ conv }: { conv: string }) {
         </Pressable>
       </Modal>
 
+      {notebook && contact?.key ? <Notebook conv={conv} chatKey={contact.key} onClose={() => setNotebook(false)} /> : null}
       {info && contact ? <ContactInfo userId={contact.userId} onClose={() => setInfo(false)} /> : null}
       {info && group ? <GroupInfo gid={group.id} onClose={() => setInfo(false)} /> : null}
     </View>

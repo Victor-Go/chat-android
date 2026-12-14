@@ -82,8 +82,9 @@ android {
         applicationId "com.victorgo.chat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // A release is numbered by its build, so that each installs over the one before; its name is the tag.
+        versionCode((System.getenv("CHAT_VERSION_CODE") ?: "1").toInteger())
+        versionName(System.getenv("CHAT_VERSION_NAME") ?: "0.0.1")
         externalNativeBuild {
             cmake {
                 // Libraries generated for an older React Native call a method that 0.89 deprecates, and build with -Werror.
@@ -126,13 +127,6 @@ tasks.register("buildRust", Exec) {
     commandLine "node", "scripts/build-rust.mjs", (findProperty("reactNativeArchitectures") ?: "arm64-v8a,armeabi-v7a,x86_64")
 }
 preBuild.dependsOn("buildRust")
-
-// Test data sealed by the web page's code, which the app must be able to open.
-tasks.register("makeVectors", Exec) {
-    workingDir rootProject.file("..")
-    commandLine "node", "scripts/device-test.mjs", "--vectors-only"
-}
-preBuild.dependsOn("makeVectors")
 
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin

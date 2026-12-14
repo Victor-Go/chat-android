@@ -1,12 +1,12 @@
 name: APK
 
-# A push to spike/** builds a verification APK; a tag v* builds the release APK and publishes it under Releases.
+# A push to app or spike/** builds an APK to try; a tag v* builds the release APK and publishes it under Releases.
 # Signing key: secrets CHAT_KEYSTORE_BASE64, CHAT_KEYSTORE_PASSWORD, CHAT_KEY_ALIAS, CHAT_KEY_PASSWORD. A tag without them fails;
 # a verification build without them is signed with a key made for that run and thrown away.
 
 on:
   push:
-    branches: ['spike/**']
+    branches: [app, 'spike/**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -38,9 +38,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - run: npm ci
-      - name: Test data from the web code (the type check reads it)
-        run: node scripts/device-test.mjs --vectors-only
       - run: npm run typecheck
+      - run: npm test
       - name: OPAQUE, native and web
         run: npm run interop
       - name: Signing key
@@ -75,10 +74,18 @@ jobs:
           VITE_CHAT_API: ${{ vars.CHAT_API }}
           VITE_CHAT_WS: ${{ vars.CHAT_WS }}
           VITE_CHAT_FILES_ORIGIN: ${{ vars.CHAT_FILES_ORIGIN }}
+          # Needed by the app only: an origin the server allows.
+          VITE_CHAT_ORIGIN: ${{ vars.CHAT_ORIGIN }}
+          CHAT_VERSION_CODE: ${{ github.run_number }}
           VITE_CHAT_ENDPOINTS_KEY: ${{ vars.CHAT_ENDPOINTS_KEY }}
           VITE_CHAT_ENDPOINTS_SOURCES: ${{ vars.CHAT_ENDPOINTS_SOURCES }}
           VITE_CHAT_ENDPOINT_HOSTS: ${{ vars.CHAT_ENDPOINT_HOSTS }}
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test -n "$VITE_CHAT_API" && test -n "$VITE_CHAT_WS" && test -n "$VITE_CHAT_ORIGIN" || { echo "::error::Set the variables CHAT_API, CHAT_WS and CHAT_ORIGIN"; exit 1; }
+            export CHAT_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          fi
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - name: Check the signature
         run: |
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk

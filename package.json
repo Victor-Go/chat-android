@@ -7,7 +7,8 @@
     "start": "react-native start",
     "rust": "node scripts/build-rust.mjs",
     "interop": "node scripts/opaque-interop.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

@@ -173,6 +173,7 @@ interface Invite {
   code?: string
   adminInvite?: boolean
   revocable?: boolean
+  uses?: { userId: string; handle: string; at: number }[]
 }
 
 function Invites({ run }: { run: Run }) {
@@ -201,8 +202,8 @@ function Invites({ run }: { run: Run }) {
         {list.map((i) => (
           <View key={i.id} style={[s.row, { flexWrap: 'wrap' }]}>
             <View style={{ flex: 1 }}>
-              <Text style={s.rowText} selectable>{i.code ?? a.manage.revoked}</Text>
-              <Text style={s.hint}>{i.note} {a.manage.expires} {when(i.expiresAt)}</Text>
+              <Text style={s.rowText} selectable>{i.code ?? (i.uses?.length ? `${a.manage.uses}: ${i.uses.map((u) => `@${u.handle}`).join(' ')}` : a.manage.revoked)}</Text>
+              <Text style={s.hint}>{i.note} {a.manage.expires} {i.uses?.length ? '—' : when(i.expiresAt)}</Text>
             </View>
             {i.code && !i.adminInvite ? <Button title={a.manage.copy} kind="plain" onPress={() => { Shell.copy(i.code as string); toast(a.manage.copied) }} /> : null}
             {i.revocable !== false && !i.adminInvite ? <Button title={a.manage.revoke} kind="plain" onPress={() => run(() => rawApi().post(`/admin/invites/${i.id}/revoke`), load)} /> : null}
