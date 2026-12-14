@@ -18,6 +18,8 @@ const SWAP = {
  * the web page needs no change.
  */
 const config = {
+  // The build variables are written into the code: a change of them must not meet an earlier transform.
+  cacheVersion: JSON.stringify(Object.entries(process.env).filter(([k]) => k.startsWith('VITE_')).sort()),
   resolver: {
     // Never a second copy of a library: the shared sources take theirs from this app's node_modules.
     blockList: /[\\/]chat-front[\\/](node_modules|dist)[\\/].*/,

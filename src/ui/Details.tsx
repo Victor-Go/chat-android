@@ -1,23 +1,23 @@
 /** What can be seen and done about a contact or a group. */
 import { useState } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import {
   addToCall, adminSetAlias, deleteGroup, inviteToGroup, kickMember, leaveGroup, muteGroup, openConversation, rekeyGroup, removeContact, setContactNick, setMemberDelete, takeOverGroup, transferGroup,
 } from '../../chat-front/src/chat/client'
 import { contactLabel, hasPermission, nameText, useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { HANDLE_MAX, NICK_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
-import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
+import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
 
 const Page = ({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) => (
-  <Modal visible animationType="slide" onRequestClose={onClose}>
+  <Overlay animationType="slide" onRequestClose={onClose}>
     <View style={s.screen}>
       <Header title={title} back={onClose} />
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </View>
-  </Modal>
+  </Overlay>
 )
 
 export function ContactInfo({ userId, onClose }: { userId: string; onClose: () => void }) {

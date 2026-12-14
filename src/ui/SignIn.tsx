@@ -41,12 +41,12 @@ export function SignIn() {
     if (!handle || !password) return
     setBusy(true)
     try {
-      // The server ends this phone's registration at any password sign-in.
-      await forget()
       if (tab === 'in') await login(handle, password, setProgress)
       else await register(handle, password, invite.trim() || undefined, setProgress)
       setPassword('')
       setRepeat('')
+      // The server has ended this phone's earlier registration: what it kept is of no use now.
+      await forget()
       signedIn('setup', false)
     } catch (e) {
       if (!(e instanceof Cancelled)) setError(errorText(e instanceof ApiError ? e : new ApiError(0, 'internal')))

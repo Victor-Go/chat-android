@@ -50,6 +50,15 @@ async function signedOutScreen(notice: string | null): Promise<void> {
 }
 
 let leaving = false
+/** Runs something that ends the session on purpose, so that it is not taken for the server ending it. */
+export async function quietly<T>(work: () => Promise<T>): Promise<T> {
+  leaving = true
+  try {
+    return await work()
+  } finally {
+    leaving = false
+  }
+}
 /** Locks now: keys, token and everything read are dropped and the session ended. */
 export async function lockNow(notice: string | null = null): Promise<void> {
   if (useApp.getState().screen === 'loading') return

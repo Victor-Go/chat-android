@@ -1,13 +1,16 @@
 /** The call on screen: ringing, calling, talking; and the phone's side of it (where the sound goes, the sensor, the service). */
 import { useEffect, useState } from 'react'
-import { PermissionsAndroid, Platform, Pressable, ScrollView, Text, View, type Permission } from 'react-native'
-import { addToCall, answerCall, declineCall, endCallForAll, hangUpCall, removeFromCall, setCallMuted } from '../../chat-front/src/chat/client'
+import { PermissionsAndroid, Platform, ScrollView, Text, View, type Permission } from 'react-native'
+import { addToCall, answerCall, declineCall, endCallForAll, hangUpCall, removeFromCall, resumeView, setCallMuted } from '../../chat-front/src/chat/client'
 import { contactLabel, nameText, useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { formatDuration } from '../../chat-front/src/chat/voice'
 import { useWords } from '../app/words'
+import { setCallOver } from '../platform/browser'
+import { CallNotice } from './CallNotice'
+import { FloatingCall } from './FloatingCall'
 import { Audio, onNative, type AudioState } from '../native'
-import { Avatar, Button, C, Name, s, Sheet } from './kit'
+import { Avatar, Button, C, Name, Overlay, s, Sheet } from './kit'
 
 const routeName = {
   zh: { earpiece: '听筒', speaker: '免提', bluetooth: '蓝牙', wired: '耳机' },
@@ -16,7 +19,7 @@ const routeName = {
 const DARK = '#101418'
 const KEY = '#2d333b'
 
-/** `small`: allowed to be folded into a bar, so that the chats can be used during the call. */
+/** `small`: allowed to be folded into a small window, so that the chats can be used during the call. */
 export function Call({ small }: { small?: boolean }) {
   const { a, lang } = useLang()
   const call = useChat((st) => st.call)
@@ -27,8 +30,15 @@ export function Call({ small }: { small?: boolean }) {
   const [adding, setAdding] = useState(false)
   const [folded, setFolded] = useState(false)
   const w = useWords()
-  // A new call, or one that rings or ends, is shown whole.
+  // A new call is shown whole.
   useEffect(() => setFolded(false), [call?.id])
+  // Under a full-screen call nothing counts as read.
+  const whole = !!call && !(folded && small)
+  useEffect(() => {
+    setCallOver(whole)
+    if (!whole) resumeView()
+    return () => setCallOver(false)
+  }, [whole])
   const talking = !!call && (call.phase === 'calling' || call.phase === 'connecting' || call.phase === 'active')
 
   useEffect(() => onNative<AudioState>('chatAudioState', setAudio), [])
@@ -66,16 +76,13 @@ export function Call({ small }: { small?: boolean }) {
     : call.startedAt ? formatDuration(now - call.startedAt) : a.call.title
   const candidates = contacts.filter((c) => !c.deleted && c.key && !call.members.some((x) => x.userId === c.userId))
 
-  if (folded && small && talking) {
-    return (
-      <Pressable onPress={() => setFolded(false)} style={{ position: 'absolute', top: 54, left: 8, right: 8, backgroundColor: '#1f6f43', borderRadius: 10, padding: 10 }}>
-        <Text style={{ color: '#fff', textAlign: 'center' }}>{who(main)} · {status} · {w.backToCall}</Text>
-      </Pressable>
-    )
+  const time = call.phase === 'active' && call.startedAt ? formatDuration(now - call.startedAt) : '…'
+  if (folded && small) {
+    return call.phase === 'ended' ? null : <FloatingCall userId={main} time={time} label={`${who(main)} · ${w.backToCall}`} onOpen={() => setFolded(false)} />
   }
 
-  return (
-    <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: DARK, paddingTop: 40 }}>
+  const screen = (
+    <View style={{ flex: 1, backgroundColor: DARK, paddingTop: 36 }}>
       {small && talking ? (
         <View style={{ position: 'absolute', top: 4, left: 8, zIndex: 1 }}>
           <Button title={w.fold} kind="plain" onPress={() => setFolded(true)} />
@@ -131,6 +138,15 @@ export function Call({ small }: { small?: boolean }) {
           <Text style={s.hint}>{a.call.noCandidates}</Text>
         )}
       </Sheet>
+      {small ? <CallNotice onOpen={() => setFolded(true)} /> : null}
     </View>
+  )
+  // Over everything, also over a page opened earlier; when the app is covered, the unlock bar has to lie over it instead.
+  return small ? (
+    <Overlay color={DARK} animationType="fade" onRequestClose={() => { if (talking) setFolded(true) }}>
+      {screen}
+    </Overlay>
+  ) : (
+    <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>{screen}</View>
   )
 }

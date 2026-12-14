@@ -1,6 +1,6 @@
 /** One chat: the messages, what can be done with them, and the composer. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Image, Modal, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { FlatList, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
   addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
 } from '../../chat-front/src/chat/client'
@@ -20,7 +20,7 @@ import { formatDuration } from '../../chat-front/src/chat/voice'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
 import { Media, Shell } from '../native'
-import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, s, Sheet, TitleBadge, toast } from './kit'
+import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast } from './kit'
 import { record, type Recording } from './recorder'
 import { Notebook } from './Notebook'
 import { ContactInfo, GroupInfo } from './Details'
@@ -381,11 +381,11 @@ export function Conversation({ conv }: { conv: string }) {
         <Button title={a.cancel} kind="plain" onPress={() => setMenu(null)} />
       </Sheet>
 
-      <Modal visible={!!viewing} transparent onRequestClose={() => setViewing(null)}>
+      {viewing ? <Overlay color="#000" onRequestClose={() => setViewing(null)}>
         <Pressable style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }} onPress={() => setViewing(null)}>
-          {viewing ? <Image source={{ uri: viewing }} resizeMode="contain" style={{ width, height }} /> : null}
+          <Image source={{ uri: viewing }} resizeMode="contain" style={{ width, height }} />
         </Pressable>
-      </Modal>
+      </Overlay> : null}
 
       {notebook && contact?.key ? <Notebook conv={conv} chatKey={contact.key} onClose={() => setNotebook(false)} /> : null}
       {info && contact ? <ContactInfo userId={contact.userId} onClose={() => setInfo(false)} /> : null}

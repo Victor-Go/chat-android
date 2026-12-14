@@ -1,5 +1,6 @@
 // One command to run the app (VS Code: F5). Uses a connected phone if there is one, else opens the Android emulator, then
-// builds and installs the debug app, starts the bundler in this terminal and opens the app.
+// builds and installs the debug app, starts the bundler in this terminal, opens the app and its debugger, and then stays: the
+// app's log appears here until Ctrl+C (VS Code: Shift+F5).
 //   node scripts/dev.mjs
 // The tools are taken from ANDROID_HOME and JAVA_HOME, else from the usual places. AVD names the emulator to open.
 import { execFileSync, spawn } from 'node:child_process'
@@ -31,6 +32,20 @@ const env = {
 }
 const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
 env[pathKey] = [join(homedir(), '.cargo', 'bin'), env[pathKey]].join(delimiter)
+// VS Code's debugger is for this script only: what it starts must not wait for it.
+delete env.NODE_OPTIONS
+delete env.VSCODE_INSPECTOR_OPTIONS
+
+// What this script started stops with it.
+const children = []
+const start = (command, args, options) => {
+  const child = spawn(command, args, options)
+  children.push(child)
+  return child
+}
+const stop = () => children.forEach((c) => c.kill())
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(signal, () => process.exit(0))
+process.on('exit', stop)
 
 const adb = join(sdk, 'platform-tools', 'adb' + exe)
 const emulator = join(sdk, 'emulator', 'emulator' + exe)
@@ -85,7 +100,7 @@ else if (await serverUp()) console.log('A chat server is already on port 8788; u
 else {
   const out = join(root, 'build', 'chat-local' + exe)
   execFileSync('go', ['build', '-o', out, './cmd/local'], { cwd: serverDir, env, stdio: 'inherit' })
-  spawn(out, [], { env: { ...env, PORT: '8788' }, stdio: 'inherit' })
+  start(out, [], { env: { ...env, PORT: '8788' }, stdio: 'inherit' })
   for (let i = 0; !(await serverUp()); i++) {
     if (i > 60) throw new Error('The local server did not start')
     await sleep(500)
@@ -95,7 +110,7 @@ const bundlerUp = () => fetch('http://localhost:8081/status').then((r) => r.ok, 
 if (await bundlerUp()) console.log('A bundler is already running; using it.')
 else {
   console.log('Starting the bundler (Ctrl+C or Shift+F5 stops it) …')
-  spawn(process.execPath, [join(root, 'node_modules', 'react-native', 'cli.js'), 'start'], { cwd: root, env, stdio: 'inherit' })
+  start(process.execPath, [join(root, 'node_modules', 'react-native', 'cli.js'), 'start'], { cwd: root, env, stdio: 'inherit' })
   for (let i = 0; !(await bundlerUp()); i++) {
     if (i > 60) throw new Error('The bundler did not start')
     await sleep(1000)
@@ -106,3 +121,18 @@ run('reverse', 'tcp:8788', 'tcp:8788')
 run('shell', 'am', 'force-stop', 'com.victorgo.chat')
 run('shell', 'am', 'start', '-n', 'com.victorgo.chat/.MainActivity')
 console.log('The app is open on the device.')
+
+// The debugger (breakpoints, console, network): React Native DevTools, once the app has reached the bundler.
+let opened = false
+for (let i = 0; i < 60 && !opened; i++) {
+  await sleep(2000)
+  opened = await fetch('http://localhost:8081/open-debugger', { method: 'POST' }).then((r) => r.ok, () => false)
+}
+console.log(opened ? 'The debugger is open in its own window.' : 'The debugger did not open: press j in the bundler, or open the menu in the app.')
+
+console.log("The app's log follows. Ctrl+C (Shift+F5) ends.")
+run('logcat', '-c')
+const log = start(adb, ['logcat', '-v', 'brief', 'ReactNativeJS:V', 'ReactNative:W', 'AndroidRuntime:E', '*:S'], { env, stdio: 'inherit' })
+// Keeps this script, and with it the debug session, until the device goes or it is stopped.
+await new Promise((done) => log.on('exit', done))
+process.exit(0)

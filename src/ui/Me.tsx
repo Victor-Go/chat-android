@@ -1,8 +1,8 @@
 /** The person's own page: favourites and notes, settings, the account. */
 import { useEffect, useState } from 'react'
-import { Image, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
-  addNote, changeHandle, changePassword, deleteAccount, editNote, favoriteFullImageUrl, favoriteImageUrl, logout, playFavoriteVoice, refreshUsage, removeFavorite, saveLanguage, setSoundEnabled,
+  addNote, changeHandle, changePassword, deleteAccount, editNote, favoriteFullImageUrl, favoriteImageUrl, playFavoriteVoice, refreshUsage, removeFavorite, saveLanguage, setSoundEnabled,
 } from '../../chat-front/src/chat/client'
 import { formatBytes } from '../../chat-front/src/chat/format'
 import { useChat, type Favorite } from '../../chat-front/src/chat/store'
@@ -10,11 +10,11 @@ import { useLang } from '../../chat-front/src/chat/useChat'
 import { stopVoice } from '../../chat-front/src/chat/voicePlayer'
 import { formatDuration } from '../../chat-front/src/chat/voice'
 import { checkHandle, checkPassword, HANDLE_MAX, NOTE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
-import { remove } from '../app/device'
-import { lockNow, useApp } from '../app/lock'
+import { forget, remove } from '../app/device'
+import { lockNow, quietly, useApp } from '../app/lock'
 import { useWords } from '../app/words'
 import { Shell } from '../native'
-import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Row, s, Sheet, TitleBadge, toast } from './kit'
+import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast } from './kit'
 import pkg from '../../package.json'
 
 function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
@@ -45,11 +45,11 @@ function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
         {f.text !== null && (!f.kind || f.kind === 'text' || f.kind === 'note') ? <Button title={w.copy} kind="plain" onPress={() => { Shell.copy(f.text as string); toast(w.copied) }} /> : null}
         <Button title={a.removeFavorite} kind="plain" onPress={async () => { if (await confirm({ title: a.unfavorite, danger: true })) attempt(() => removeFavorite(f.id)) }} />
       </View>
-      <Modal visible={!!full} transparent onRequestClose={() => setFull(null)}>
+      {full ? <Overlay color="#000" onRequestClose={() => setFull(null)}>
         <Pressable style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }} onPress={() => setFull(null)}>
-          {full ? <Image source={{ uri: full }} resizeMode="contain" style={{ width, height }} /> : null}
+          <Image source={{ uri: full }} resizeMode="contain" style={{ width, height }} />
         </Pressable>
-      </Modal>
+      </Overlay> : null}
     </View>
   )
 }
@@ -59,7 +59,7 @@ function Favorites({ onClose }: { onClose: () => void }) {
   const favorites = useChat((st) => st.favorites)
   const [editing, setEditing] = useState<{ id: string | null; text: string } | null>(null)
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Overlay animationType="slide" onRequestClose={onClose}>
       <View style={s.screen}>
         <Header title={a.favorites} back={onClose}>
           <Button title={a.noteNew} kind="plain" onPress={() => setEditing({ id: null, text: '' })} />
@@ -90,7 +90,7 @@ function Favorites({ onClose }: { onClose: () => void }) {
           />
         </Sheet>
       </View>
-    </Modal>
+    </Overlay>
   )
 }
 
@@ -128,7 +128,6 @@ export function Me({ pin }: { pin: boolean }) {
   const signOut = async () => {
     if (!(await confirm({ title: w.removePhone, body: w.removePhoneConfirm, danger: true, yes: a.logout }))) return
     await remove()
-    await logout()
     await lockNow()
     useApp.setState({ screen: 'password', notice: null })
   }
@@ -196,7 +195,7 @@ export function Me({ pin }: { pin: boolean }) {
         <Field label={a.typeToConfirm(me.handle)} value={first} onChangeText={setFirst} />
         <Field label={a.currentPassword} value={second} secureTextEntry onChangeText={setSecond} />
         {note ? <Text style={s.error}>{note}</Text> : null}
-        <Button title={a.deleteAccount} kind="danger" busy={busy} disabled={first !== me.handle || !second} onPress={() => void run(() => deleteAccount(second), () => void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: null })))} />
+        <Button title={a.deleteAccount} kind="danger" busy={busy} disabled={first !== me.handle || !second} onPress={() => void run(() => quietly(() => deleteAccount(second)), () => void quietly(async () => { await forget(); await lockNow(); useApp.setState({ screen: 'password', notice: null }) }))} />
       </Sheet>
     </View>
   )

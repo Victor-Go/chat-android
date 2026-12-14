@@ -1,6 +1,7 @@
 /** The few building blocks every screen uses. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ModalProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
 import { touched } from '../app/lock'
@@ -191,10 +192,23 @@ export const Unread = ({ n, mention }: { n: number; mention?: boolean }) =>
     </View>
   ) : null
 
+/** A page or panel over the app. Its touches never reach the app's root view, so it counts them as use itself. */
+export function Overlay({ children, color = C.card, ...props }: Omit<ModalProps, 'visible'> & { color?: string }) {
+  // Such a window reaches under the system's bars: what is in it has to stay between them.
+  const inset = useSafeAreaInsets()
+  return (
+    <Modal visible statusBarTranslucent navigationBarTranslucent {...props}>
+      <View style={{ flex: 1, backgroundColor: color, paddingTop: inset.top, paddingBottom: inset.bottom }} onTouchStart={touched}>
+        {children}
+      </View>
+    </Modal>
+  )
+}
+
 export function Sheet({ visible, onClose, children, title }: { visible: boolean; onClose: () => void; children: ReactNode; title?: string }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.veil} onPress={onClose}>
+      <Pressable style={s.veil} onPress={onClose} onTouchStart={touched}>
         <Pressable style={s.sheet} onPress={() => undefined}>
           {title ? <Text style={s.title}>{title}</Text> : null}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>

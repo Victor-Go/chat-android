@@ -19,6 +19,7 @@ const g = globalThis as unknown as Record<string, unknown>
 const win = emitter()
 const doc = emitter()
 let covered = false
+let callOver = false
 
 const documentShim = {
   get hidden() {
@@ -29,12 +30,17 @@ const documentShim = {
   },
   hasFocus: () => AppState.currentState === 'active',
   documentElement: {
-    hasAttribute: () => covered,
+    hasAttribute: () => covered || callOver,
     setAttribute: () => undefined,
     removeAttribute: () => undefined,
   },
   addEventListener: doc.addEventListener,
   removeEventListener: doc.removeEventListener,
+}
+
+/** A full-screen call is over the chat: nothing under it counts as read either. */
+export const setCallOver = (on: boolean): void => {
+  callOver = on
 }
 
 /** The lock screen is over the chat: nothing under it counts as read. */

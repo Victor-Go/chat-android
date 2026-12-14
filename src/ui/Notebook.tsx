@@ -1,13 +1,13 @@
 /** The shared notebook of a 1:1 chat: one text, edited by one person at a time (protocol 9c). */
 import { useEffect, useRef, useState } from 'react'
-import { Modal, ScrollView, Text, TextInput, View } from 'react-native'
+import { ScrollView, Text, TextInput, View } from 'react-native'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { loadNotebook, NOTE_RENEW_MS, openStored, releaseNoteLock, saveNote, takeNoteLock, type NoteLock, type NoteView } from '../../chat-front/src/chat/notebook'
 import { useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { NOTE_MAX } from '../../chat-front/src/chat/validation'
 import { touched } from '../app/lock'
-import { attempt, Button, confirm, Header, s, toast } from './kit'
+import { attempt, Button, confirm, Header, Overlay, s, toast } from './kit'
 
 export function Notebook({ conv, chatKey, onClose }: { conv: string; chatKey: Uint8Array; onClose: () => void }) {
   const { a } = useLang()
@@ -84,7 +84,7 @@ export function Notebook({ conv, chatKey, onClose }: { conv: string; chatKey: Ui
   }
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Overlay animationType="slide" onRequestClose={onClose}>
       <View style={s.screen}>
         <Header title={a.notebook.title} back={onClose} />
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
@@ -120,6 +120,6 @@ export function Notebook({ conv, chatKey, onClose }: { conv: string; chatKey: Ui
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
+    </Overlay>
   )
 }
