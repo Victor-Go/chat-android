@@ -32,7 +32,7 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
   private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
   private val file: AtomicFile
-    get() = AtomicFile(File(context.noBackupFilesDir, "unlock.json"))
+    get() = AtomicFile(stateFile(context))
 
   private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
@@ -99,10 +99,7 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
   @ReactMethod
   fun sign(text: String, promise: Promise) =
       run(promise) {
-        val signature = Signature.getInstance("SHA256withECDSA")
-        signature.initSign(store().getKey(SIGN, null) as java.security.PrivateKey)
-        signature.update(text.toByteArray(Charsets.UTF_8))
-        b64(signature.sign())
+        signWithPhoneKey(text)
       }
 
   @ReactMethod
@@ -158,7 +155,19 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
     }
   }
 
-  private companion object {
+  companion object {
+    /** ECDSA with the phone's signing key, for the unlock request and for the ticket of the alerts. */
+    fun signWithPhoneKey(text: String): String {
+      val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+      val signature = Signature.getInstance("SHA256withECDSA")
+      signature.initSign(store.getKey(SIGN, null) as java.security.PrivateKey)
+      signature.update(text.toByteArray(Charsets.UTF_8))
+      return Base64.encodeToString(signature.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    /** The one file the app keeps (the registration). */
+    fun stateFile(context: android.content.Context) = File(context.noBackupFilesDir, "unlock.json")
+
     const val SIGN = "chat.sign"
     const val MAC = "chat.mac"
     const val BOX = "chat.box"

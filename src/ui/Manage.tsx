@@ -12,6 +12,7 @@ import { useLang } from '../../chat-front/src/chat/useChat'
 import { HANDLE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
 import { Shell } from '../native'
 import { useWords } from '../app/words'
+import { dateTime } from '../app/dates'
 import { Avatar, Button, C, confirm, errorText, Field, Header, Name, Row, s, Sheet, Tag, TitleBadge, toast } from './kit'
 
 interface AdminUser {
@@ -32,7 +33,7 @@ interface AdminUser {
   actions?: Record<'resetFailures' | 'logout' | 'suspend' | 'contactsBlocked' | 'canCall' | 'canConference' | 'alias' | 'delete', boolean>
 }
 
-const when = (t: number) => (t ? new Date(t).toLocaleString() : '—')
+const when = (t: number) => (t ? dateTime(t) : '—')
 
 /** Runs a management request; a locked management asks for the password and tries again. */
 function useAdmin() {
@@ -119,7 +120,7 @@ function Users({ run }: { run: Run }) {
               <Name text={`@${u.handle}${u.alias ? ` [${u.alias}]` : ''}`} />
               <Text style={s.hint}>{a.manage.lastLogin}: {when(u.lastLoginAt)}</Text>
             </View>
-            {u.duressLocked ? <Tag text={w.duressTag} /> : u.suspended ? <Tag text={a.manage.suspendedState} /> : null}
+            {u.duressLocked ? <Tag text={a.manage.duressTag} /> : u.suspended ? <Tag text={a.manage.suspendedState} /> : null}
             <TitleBadge userId={u.userId} role={u.role} />
           </Row>
         ))}
@@ -134,7 +135,7 @@ function Users({ run }: { run: Run }) {
           <>
             <Text style={s.hint}>{a.manage.registeredAt} {when(user.createdAt)} · {a.manage.logins} {user.loginCount} · {a.manage.failures} {user.failedCount}</Text>
             {user.ips.map((i) => <Text key={i.ip} style={s.hint}>{i.ip} · {when(i.at)}</Text>)}
-            {user.duressLocked ? <Text style={s.error}>{w.duressNote}</Text> : null}
+            {user.duressLocked ? <Text style={s.error}>{a.manage.duressNote}</Text> : null}
             {user.actions?.contactsBlocked ? <Toggle label={a.manage.contactsBlocked} value={user.contactsBlocked} onChange={(v) => post('contacts-blocked', { blocked: v })} /> : null}
             {user.actions?.canCall ? <Toggle label={a.manage.canCall} value={user.canCall} onChange={(v) => post('can-call', { allowed: v })} /> : null}
             {user.actions?.canConference ? <Toggle label={a.manage.canConference} value={user.canConference} onChange={(v) => post('can-conference', { allowed: v })} /> : null}

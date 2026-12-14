@@ -12,7 +12,7 @@ import { solveInWorkers } from '../../chat-front/src/chat/workers/client'
 import type { Challenge } from '../../chat-front/src/chat/workers/solve'
 import { importAesKey, open, seal } from '../../chat-front/src/lib/crypto/aead'
 import { fromB64, toB64, utf8 } from '../platform/bytes'
-import { Keys } from '../native'
+import { Alerts, Keys } from '../native'
 import { server } from './server'
 
 export const DAYS = [1, 3, 7, 14] as const
@@ -52,6 +52,7 @@ export async function registration(): Promise<Registration | null> {
 export async function forget(): Promise<void> {
   pending = null
   work = null
+  Alerts.forget()
   await Keys.wipe().catch(() => undefined)
 }
 

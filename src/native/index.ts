@@ -37,6 +37,20 @@ export const Shell = NativeModules.ChatShell as {
   copy(text: string): void
   elapsed(): number
   background(): void
+  version(): string
+}
+
+/** Alerts while the app is locked (AlertService). */
+export const Alerts = NativeModules.ChatAlerts as {
+  configure(json: string): void
+  listen(on: boolean): void
+  stop(): void
+  forget(): void
+  takeCall(): Promise<string>
+  enabled(): Promise<boolean>
+  setEnabled(on: boolean): void
+  batteryExempt(): Promise<boolean>
+  askBattery(): void
 }
 
 export const Media = NativeModules.ChatMedia as {

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">聊天</string>
+    <string name="call_channel">通话</string>
+</resources>

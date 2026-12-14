@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, Styl
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
+import { Icon } from './icons'
 import { touched } from '../app/lock'
 import { avatarUri } from '../../chat-front/src/chat/avatar'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
@@ -44,10 +45,10 @@ export const s = StyleSheet.create({
   headerButton: { paddingHorizontal: 10, paddingVertical: 8 },
   headerButtonText: { color: C.accent, fontSize: 16 },
   body: { padding: 14, gap: 10 },
-  button: { backgroundColor: C.accent, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
-  buttonPlain: { backgroundColor: 'transparent', paddingVertical: 8 },
+  button: { backgroundColor: C.accent, borderRadius: 10, minHeight: 46, paddingVertical: 8, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  buttonPlain: { backgroundColor: 'transparent', minHeight: 40 },
   buttonDanger: { backgroundColor: C.danger },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600', textAlign: 'center', includeFontPadding: false },
   input: { backgroundColor: C.card, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: C.text },
   label: { color: C.dim, fontSize: 13, marginBottom: 4 },
   hint: { color: C.dim, fontSize: 13, lineHeight: 18 },
@@ -57,8 +58,9 @@ export const s = StyleSheet.create({
   rowText: { fontSize: 16, color: C.text },
   section: { color: C.dim, fontSize: 13, marginTop: 8, marginLeft: 4 },
   badge: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '600' },
-  unread: { minWidth: 20, borderRadius: 10, backgroundColor: C.dim, paddingHorizontal: 6, alignItems: 'center' },
+  badgeText: { color: '#fff', fontSize: 11, lineHeight: 15, fontWeight: '600', includeFontPadding: false, textAlignVertical: 'center' },
+  unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.dim, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  segment: { flex: 1, paddingHorizontal: 4 },
   veil: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: C.card, borderRadius: 14, padding: 16, gap: 10, maxHeight: '85%' },
   toast: { position: 'absolute', left: 20, right: 20, bottom: 90, backgroundColor: 'rgba(20,20,24,0.92)', borderRadius: 10, padding: 12 },
@@ -178,6 +180,13 @@ export function TitleBadge({ userId, role }: { userId: string; role?: string }) 
     </View>
   )
 }
+
+/** A message of my own: a tick once it is sent, an eye once it is read (the web page's icons). */
+export const Delivery = ({ read, label }: { read: boolean; label: string }) => (
+  <View accessible accessibilityLabel={label}>
+    <Icon name={read ? 'eye' : 'tick'} size={14} color={C.dim} />
+  </View>
+)
 
 export const Tag = ({ text }: { text: string }) => (
   <View style={[s.badge, { backgroundColor: C.tag }]}>

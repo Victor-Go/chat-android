@@ -92,6 +92,10 @@ class ShellModule(private val context: ReactApplicationContext) : ReactContextBa
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun elapsed(): Double = SystemClock.elapsedRealtime().toDouble()
 
+  /** The version this package was built as. */
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun version(): String = BuildConfig.VERSION_NAME
+
   @ReactMethod
   fun background() {
     context.currentActivity?.moveTaskToBack(true)

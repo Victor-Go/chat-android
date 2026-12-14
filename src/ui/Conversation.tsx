@@ -5,7 +5,8 @@ import {
   addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
 } from '../../chat-front/src/chat/client'
 import { OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
-import { dayKey, formatClock, formatDay } from '../../chat-front/src/chat/format'
+import { dayKey } from '../../chat-front/src/chat/format'
+import { clock, date, dayLine } from '../app/dates'
 import { isPicture, drawSize } from '../../chat-front/src/chat/image'
 import { errorOf } from '../../chat-front/src/chat/i18nApp'
 import { splitLinks } from '../../chat-front/src/chat/links'
@@ -20,7 +21,7 @@ import { formatDuration } from '../../chat-front/src/chat/voice'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
 import { Media, Shell } from '../native'
-import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast } from './kit'
+import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery } from './kit'
 import { record, type Recording } from './recorder'
 import { Notebook } from './Notebook'
 import { ContactInfo, GroupInfo } from './Details'
@@ -88,7 +89,7 @@ function Official({ msg }: { msg: Msg }) {
           <Text style={s.title}>{a.cardTitle}</Text>
           <Text style={s.rowText}>{a.cardFor(nameText(card.subjectHandle, card.subjectAliased))}</Text>
           <Text style={s.hint}>
-            {status === 'active' ? a.cardExpires(new Date(card.expiresAt).toLocaleDateString()) : status === 'revoked' ? (a.cardRevoked[card.reason] ?? a.cardState.revoked) : a.cardState[status as string]}
+            {status === 'active' ? a.cardExpires(date(card.expiresAt, lang)) : status === 'revoked' ? (a.cardRevoked[card.reason] ?? a.cardState.revoked) : a.cardState[status as string]}
           </Text>
           {status === 'active' ? (
             <Button
@@ -109,7 +110,7 @@ function Official({ msg }: { msg: Msg }) {
           ) : null}
         </>
       ) : null}
-      <Text style={s.hint}>{formatClock(msg.time, lang)}</Text>
+      <Text style={s.hint}>{clock(msg.time, lang)}</Text>
     </View>
   )
 }
@@ -241,7 +242,7 @@ export function Conversation({ conv }: { conv: string }) {
     const chosen = picked?.includes(msg.seq)
     return (
       <View>
-        {day ? <Text style={[s.hint, { textAlign: 'center', marginVertical: 8 }]}>{formatDay(msg.time, Date.now(), lang, { today: a.today, yesterday: a.yesterday })}</Text> : null}
+        {day ? <Text style={[s.hint, { textAlign: 'center', marginVertical: 8 }]}>{dayLine(msg.time, Date.now(), lang, { today: a.today, yesterday: a.yesterday })}</Text> : null}
         {msg.kind ? (
           <Official msg={msg} />
         ) : (
@@ -259,10 +260,16 @@ export function Conversation({ conv }: { conv: string }) {
                 </View>
               ) : null}
               <View style={{ backgroundColor: msg.mine ? C.mine : C.theirs, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 7 }}>{bubble(msg)}</View>
-              <Text style={[s.hint, { fontSize: 11, textAlign: msg.mine ? 'right' : 'left' }, msg.status === 'failed' && { color: C.danger }]}>
-                {formatClock(msg.time, lang)}
-                {msg.mine && !msg.deleted ? ` · ${msg.status === 'sending' ? a.sending : msg.status === 'failed' ? `${a.failed} ${a.resend}` : contact && reads >= msg.seq ? a.readLabel : a.sentLabel}` : ''}
-              </Text>
+              {/* As on the web page: words while it is going or has failed, then a tick (sent) or an eye (read). */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: msg.mine ? 'flex-end' : 'flex-start' }}>
+                {msg.mine && !msg.deleted && (msg.status === 'sending' || msg.status === 'failed') ? (
+                  <Text style={[s.hint, { fontSize: 11 }, msg.status === 'failed' && { color: C.danger }]}>{msg.status === 'sending' ? a.sending : `${a.failed} · ${a.resend}`}</Text>
+                ) : null}
+                <Text style={[s.hint, { fontSize: 11 }]}>{clock(msg.time, lang)}</Text>
+                {msg.mine && !msg.deleted && msg.status === 'sent' ? (
+                  <Delivery read={!!contact && reads >= msg.seq} label={contact && reads >= msg.seq ? a.readLabel : a.sentLabel} />
+                ) : null}
+              </View>
             </View>
           </Pressable>
         )}

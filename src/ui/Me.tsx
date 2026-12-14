@@ -13,9 +13,10 @@ import { checkHandle, checkPassword, HANDLE_MAX, NOTE_MAX, sanitizeHandleInput }
 import { forget, remove } from '../app/device'
 import { lockNow, quietly, useApp } from '../app/lock'
 import { useWords } from '../app/words'
-import { Shell } from '../native'
-import { attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast } from './kit'
-import pkg from '../../package.json'
+import { askToNotify, configureAlerts } from '../app/alerts'
+import { Alerts, onNative, Shell } from '../native'
+import { dateTime } from '../app/dates'
+import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast } from './kit'
 
 function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
   const { a } = useLang()
@@ -28,7 +29,7 @@ function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
   }, [f.id])
   return (
     <View style={[s.group, { padding: 12, gap: 6 }]}>
-      <Text style={s.hint}>{f.kind === 'note' ? a.noteTag : `@${f.from}`} · {new Date(f.time).toLocaleString()}</Text>
+      <Text style={s.hint}>{f.kind === 'note' ? a.noteTag : `@${f.from}`} · {dateTime(f.time)}</Text>
       {f.text === null ? <Text style={s.hint}>{a.undecryptable}</Text> : f.kind === 'voice' ? (
         <Pressable onPress={() => attempt(() => playFavoriteVoice(f))} onLongPress={stopVoice}>
           <Text style={s.rowText}>▶ {a.voiceShort} {formatDuration(f.ms ?? 0)}</Text>
@@ -103,6 +104,15 @@ export function Me({ pin }: { pin: boolean }) {
   const [second, setSecond] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [alerts, setAlerts] = useState(true)
+  const [awake, setAwake] = useState(true)
+  useEffect(() => {
+    const look = () => void Alerts.batteryExempt().then(setAwake)
+    look()
+    void Alerts.enabled().then(setAlerts)
+    // Back from the system's question about the battery.
+    return onNative('chatBack', look)
+  }, [])
   useEffect(() => {
     void refreshUsage().catch(() => {})
   }, [])
@@ -145,7 +155,7 @@ export function Me({ pin }: { pin: boolean }) {
         {usage ? (
           <View style={[s.group, { padding: 12 }]}>
             <Text style={s.hint}>{a.usageTitle}: {a.usageValue(usage.used, usage.limit)}</Text>
-            <Text style={s.hint}>{a.usageFilesTitle}: {a.usageFilesValue(formatBytes(usage.fileBytes ?? 0), usage.fileLimit ?? null)}</Text>
+            <Text style={s.hint}>{a.usageFilesTitle}: {a.usageFilesValue(formatBytes(usage.fileBytes ?? 0), usage.fileLimit == null ? null : Math.round(usage.fileLimit / 1_000_000))}</Text>
           </View>
         ) : null}
         <View style={s.group}>
@@ -153,13 +163,25 @@ export function Me({ pin }: { pin: boolean }) {
         </View>
         <Text style={s.section}>{a.settingsTitle}</Text>
         <View style={s.group}>
-          <Row onPress={() => attempt(() => saveLanguage(lang === 'zh' ? 'en' : 'zh'))}><Text style={s.rowText}>{a.language}: {m.langSwitch}</Text></Row>
+          <Row onPress={() => attempt(() => saveLanguage(lang === 'zh' ? 'en' : 'zh'))}><Text style={s.rowText}>{a.language}: {lang === 'zh' ? '中文' : 'English'}</Text></Row>
           <Row onPress={() => attempt(() => setSoundEnabled(!sound))}><Text style={s.rowText}>{a.soundLabel}: {sound ? a.soundOn : a.manage.switchOff}</Text></Row>
+          <Row
+            onPress={() => {
+              Alerts.setEnabled(!alerts)
+              setAlerts(!alerts)
+              if (alerts) return
+              configureAlerts()
+              Alerts.listen(false)
+              void askToNotify()
+            }}
+          >
+            <Text style={s.rowText}>{w.alerts}: {alerts ? w.alertsOn : w.alertsOff}</Text>
+          </Row>
+          {alerts ? <Row onPress={() => (awake ? undefined : Alerts.askBattery())}><Text style={s.rowText}>{w.battery}: {awake ? w.batteryAllowed : w.batteryAsk}</Text></Row> : null}
           <Row onPress={() => show('handle')}><Text style={s.rowText}>{a.changeHandle}</Text></Row>
           <Row onPress={() => show('password')}><Text style={s.rowText}>{a.changePassword}</Text></Row>
-          <Row onPress={() => toast(w.changeCodesHint)}><Text style={s.rowText}>{w.changeCodes}</Text></Row>
           <Row><Text style={s.rowText}>{a.liveChannel}: {a.socketState[socket]}</Text></Row>
-          <Row><Text style={s.rowText}>{w.appVersion}: {pkg.version} · {a.frontend}: {String(import.meta.env.VITE_CHAT_COMMIT ?? 'dev')}</Text></Row>
+          <Row><Text style={s.rowText}>{w.appVersion}: {Shell.version()}</Text></Row>
         </View>
         <Button title={w.lockNow} onPress={() => void lockNow()} />
         <Button title={w.removePhone} kind="plain" onPress={() => void signOut()} />
@@ -185,7 +207,7 @@ export function Me({ pin }: { pin: boolean }) {
           onPress={() => void run(() => changePassword(first, second), () => {
             show('')
             // A new password ends the phone's registration: sign in with it and set the codes again.
-            void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: a.passwordChanged }))
+            void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: () => appText().passwordChanged }))
           })}
         />
       </Sheet>

@@ -1,6 +1,6 @@
 /** The web page's sign-in and sign-up, with the same checks and texts. */
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { Cancelled, cancelWorkNow, login, register, type Progress } from '../../chat-front/src/chat/client'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
@@ -81,15 +81,16 @@ export function SignIn() {
     <ScrollView style={s.screen} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={[s.title, { fontSize: 28 }]}>{m.appTitle}</Text>
-        <Button title={m.langSwitch} kind="plain" onPress={toggle} />
+        <Button title={m.langSwitch} kind="plain" onPress={() => { toggle(); setError(null) }} />
       </View>
-      {notice ? <Text style={s.error}>{notice}</Text> : null}
-      <Pressable onPress={recheck}>
-        <Text style={{ color: link.color, fontSize: 13 }}>● {link.text}</Text>
-      </Pressable>
+      {notice ? <Text style={s.error}>{notice()}</Text> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ flex: 1, color: link.color, fontSize: 13 }}>● {link.text}</Text>
+        <Button title={m.status.retry} kind="plain" disabled={connectivity.kind === 'checking'} onPress={recheck} />
+      </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['in', 'up'] as const).map((t) => (
-          <Button key={t} title={t === 'in' ? m.signIn : m.signUp} kind={tab === t ? undefined : 'plain'} style={{ flex: 1 }} onPress={() => { setTab(t); setError(null) }} />
+          <Button key={t} title={t === 'in' ? m.signIn : m.signUp} kind={tab === t ? undefined : 'plain'} style={s.segment} onPress={() => { setTab(t); setError(null) }} />
         ))}
       </View>
       <Field label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />

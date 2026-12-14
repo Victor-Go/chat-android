@@ -7,7 +7,8 @@ import { codeProblem, pairProblem } from '../app/codes'
 import { canRetry, DAYS, enroll, forget, prepare, registration, unlock, type Days, type Registration, type UnlockResult } from '../app/device'
 import { lockNow, signedIn, uncover, useApp } from '../app/lock'
 import { useWords, words } from '../app/words'
-import { Button, C, confirm, errorText, Field, s } from './kit'
+import { dateTime } from '../app/dates'
+import { a as appText, Button, C, confirm, errorText, Field, s } from './kit'
 
 const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6)
 const Code = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => (
@@ -62,7 +63,7 @@ export function Setup() {
       <Text style={s.section}>{w.daysLabel}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {DAYS.map((d) => (
-          <Button key={d} title={w.days(d)} kind={days === d ? undefined : 'plain'} style={{ flex: 1 }} onPress={() => setDays(d)} />
+          <Button key={d} title={w.days(d)} kind={days === d ? undefined : 'plain'} style={s.segment} onPress={() => setDays(d)} />
         ))}
       </View>
       <Text style={s.hint}>{w.daysHint}</Text>
@@ -102,7 +103,7 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
     if (result.kind === 'wrong') return setError(words().wrong(result.attemptsLeft))
     if (result.kind === 'retry') return setError(words()[result.code])
     // The registration is over, or cannot be used: on to the password.
-    const note = result.kind === 'password' ? words().keyUnusable : result.reason === 'attempts' ? words().attempts : result.reason === 'expired' ? words().expired : a.lockedKicked
+    const note = () => (result.kind === 'password' ? words().keyUnusable : result.reason === 'attempts' ? words().attempts : result.reason === 'expired' ? words().expired : appText().lockedKicked)
     void lockNow().then(() => useApp.setState({ screen: 'password', notice: note }))
   }
 
@@ -135,7 +136,7 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
   return (
     <View style={[s.screen, { justifyContent: 'center', padding: 24, gap: 14 }]}>
       <Text style={[s.title, { textAlign: 'center', fontSize: 22 }]}>{over ? w.unlockToView : w.unlockTitle}</Text>
-      {notice && !over ? <Text style={[s.error, { textAlign: 'center' }]}>{notice}</Text> : null}
+      {notice && !over ? <Text style={[s.error, { textAlign: 'center' }]}>{notice()}</Text> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, minHeight: 24, alignItems: 'center' }}>
         {busy ? <ActivityIndicator color={C.accent} /> : [0, 1, 2, 3, 4, 5].map((i) => (
           <View key={i} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.text, backgroundColor: i < code.length ? C.text : 'transparent' }} />
@@ -156,7 +157,7 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
           </Pressable>
         ))}
       </View>
-      {reg && !over ? <Text style={[s.hint, { textAlign: 'center' }]}>{w.termUntil(new Date(reg.expiresAt - skew).toLocaleString())}</Text> : null}
+      {reg && !over ? <Text style={[s.hint, { textAlign: 'center' }]}>{w.termUntil(dateTime(reg.expiresAt - skew))}</Text> : null}
       {over && onCancel ? <Button title={a.back} kind="plain" onPress={onCancel} /> : <Button title={w.usePassword} kind="plain" onPress={() => void usePassword()} />}
     </View>
   )
