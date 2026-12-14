@@ -2,6 +2,13 @@
 import { useLangStore } from '../../chat-front/src/chat/lang'
 
 const zh = {
+  addressOpen: '手动输入地址',
+  addressLabel: '地址字符串',
+  addressPaste: '粘贴',
+  addressUse: '使用',
+  addressOk: '地址已更新。',
+  addressInvalid: '这串字符无效。',
+  addressOld: '这是旧的地址，现在用的更新。',
   setupTitle: '设置解锁密码',
   setupHint: '以后打开应用只需输入 6 位密码（需要联网）。',
   code: '解锁密码（6 位数字）',
@@ -59,7 +66,6 @@ const zh = {
   unlockToView: '输入解锁密码查看',
   removePhone: '退出登录',
   termUntil: (when: string) => `本次登录有效期至 ${when}`,
-  adminNeedsPassword: '用解锁密码进入时没有管理权限。要管理请退出登录，再用账号密码登录。',
   pinSession: '解锁密码登录',
   noServer: '此版本没有配置服务器地址。',
   copy: '复制',
@@ -71,6 +77,13 @@ const zh = {
 }
 
 const en: typeof zh = {
+  addressOpen: 'Enter an address by hand',
+  addressLabel: 'Address string',
+  addressPaste: 'Paste',
+  addressUse: 'Use it',
+  addressOk: 'The addresses are updated.',
+  addressInvalid: 'This string is not valid.',
+  addressOld: 'This is an older one; a newer one is in use.',
   setupTitle: 'Set an unlock code',
   setupHint: 'From now on the app opens with 6 digits (the network is needed).',
   code: 'Unlock code (6 digits)',
@@ -128,7 +141,6 @@ const en: typeof zh = {
   unlockToView: 'Enter your code to view',
   removePhone: 'Sign out',
   termUntil: (when: string) => `This sign-in lasts until ${when}`,
-  adminNeedsPassword: 'Signed in with the unlock code there is no management. Sign out and sign in with your password.',
   pinSession: 'Signed in with the code',
   noServer: 'This build has no server address.',
   copy: 'Copy',

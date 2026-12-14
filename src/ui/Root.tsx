@@ -24,12 +24,12 @@ type Section = 'contacts' | 'me' | 'manage'
 
 function Main() {
   const { a } = useLang()
-  const pin = useApp((st) => st.pin)
+
   const section = useChat((st) => st.section)
   const activeConv = useChat((st) => st.activeConv)
   const unread = useChat(totalUnread)
   const me = useChat((st) => st.me?.userId)
-  const canManage = useChat((st) => st.permissions.length > 0) && !pin
+  const canManage = useChat((st) => st.permissions.length > 0)
   const welcome = useChat((st) => st.welcome)
 
   useEffect(() => {
@@ -51,7 +51,7 @@ function Main() {
   return (
     <View style={s.screen}>
       <View style={{ flex: 1 }}>
-        {activeConv ? <Conversation key={activeConv} conv={activeConv} /> : section === 'me' ? <Me pin={pin} /> : section === 'manage' && canManage ? <Manage /> : <Chats />}
+        {activeConv ? <Conversation key={activeConv} conv={activeConv} /> : section === 'me' ? <Me /> : section === 'manage' && canManage ? <Manage /> : <Chats />}
       </View>
       <MessagePopup />
       {activeConv ? null : (

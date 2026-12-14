@@ -5,6 +5,7 @@ import { callInProgress, lock as signOut, touch } from '../../chat-front/src/cha
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { useChat } from '../../chat-front/src/chat/store'
+import { lockAdmin, unlockedNow } from '../../chat-front/src/chat/adminLock'
 import { Audio, Browser, onNative, Shell } from '../native'
 import { setCovered } from '../platform/browser'
 import { connect, server } from './server'
@@ -94,6 +95,9 @@ export function uncover(): void {
 export function signedIn(next: 'setup' | 'main', pin?: boolean): void {
   touched()
   cover(false)
+  // Management asks for the password first after an unlock with the code; a password sign-in has just proved it.
+  if (pin === true) lockAdmin()
+  else if (pin === false) unlockedNow()
   useApp.setState({ screen: next, notice: null, ...(pin === undefined ? {} : { pin }) })
   void resumeFromAlerts().then(() => (next === 'main' ? registration().then((reg) => (reg ? askToNotify() : undefined)) : undefined))
   // Left while the sign-in was still working: lock at once.

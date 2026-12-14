@@ -11,7 +11,7 @@ import { attempt, Avatar, Button, C, errorText, Field, Header, HeaderButton, Nam
 
 export function Chats() {
   const { a, m } = useLang()
-  const { contacts, groups, requests, unread, mentions, lastActive, official, account, adminList, me, socket } = useChat()
+  const { contacts, groups, requests, unread, mentions, lastActive, official, account, adminList, me, socket, userIds } = useChat()
   const canCreate = useChat((st) => hasPermission(st, 'groups.create'))
   const [adding, setAdding] = useState(false)
   const [making, setMaking] = useState(false)
@@ -106,6 +106,7 @@ export function Chats() {
                 <Avatar userId={c.userId} role={c.role} />
                 <View style={{ flex: 1 }}>
                   <Name text={contactLabel(c)} />
+                  {userIds ? <Text style={s.hint} selectable>ID {c.userId}</Text> : null}
                   {c.deleted ? <Text style={s.hint}>{a.deletedTag}</Text> : !c.key ? <Text style={[s.hint, { color: C.danger }]}>{a.keyMissing}</Text> : null}
                 </View>
                 <TitleBadge userId={c.userId} role={c.role} />

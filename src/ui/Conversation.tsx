@@ -5,7 +5,7 @@ import {
   addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
 } from '../../chat-front/src/chat/client'
 import { OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
-import { dayKey } from '../../chat-front/src/chat/format'
+import { dayKey } from '../app/dates'
 import { clock, date, dayLine } from '../app/dates'
 import { isPicture, drawSize } from '../../chat-front/src/chat/image'
 import { errorOf } from '../../chat-front/src/chat/i18nApp'
@@ -131,7 +131,7 @@ export function Conversation({ conv }: { conv: string }) {
   const messages = useChat((st) => st.messages[conv] ?? noMessages)
   const more = useChat((st) => st.olderMore[conv])
   const reads = useChat((st) => st.reads[conv] ?? 0)
-  const { me, permissions, account, messageMaxChars, voiceMaxSec, retentionDays, filesOff } = useChat()
+  const { me, permissions, account, messageMaxChars, voiceMaxSec, retentionDays, filesOff, msgNumbers } = useChat()
   const playing = usePlayingVoice()
   const [text, setText] = useState(() => useChat.getState().drafts[conv] ?? '')
   const [caret, setCaret] = useState(0)
@@ -272,7 +272,7 @@ export function Conversation({ conv }: { conv: string }) {
             warn={!msg.deleted && msg.lost !== 'destroyed'}
             plain={msg.deleted}
             title={msg.deleted ? a.messageDeleted : msg.lost === 'destroyed' ? a.undecryptable : a.unverified}
-            detail={`${sender(msg)} · ${clock(msg.time, lang)}`}
+            detail={`${msgNumbers && msg.seq > 0 ? `#${msg.seq} · ` : ''}${sender(msg)} · ${clock(msg.time, lang)}`}
           />
         ) : msg.kind ? (
           <Official msg={msg} />
@@ -296,6 +296,7 @@ export function Conversation({ conv }: { conv: string }) {
                 {msg.mine && !msg.deleted && (msg.status === 'sending' || msg.status === 'failed') ? (
                   <Text style={[s.hint, { fontSize: 11 }, msg.status === 'failed' && { color: C.danger }]}>{msg.status === 'sending' ? a.sending : `${a.failed} · ${a.resend}`}</Text>
                 ) : null}
+                {msgNumbers && msg.seq > 0 ? <Text style={[s.hint, { fontSize: 11, fontWeight: '700' }]}>#{msg.seq}</Text> : null}
                 <Text style={[s.hint, { fontSize: 11 }]}>{clock(msg.time, lang)}</Text>
                 {msg.mine && !msg.deleted && msg.status === 'sent' ? (
                   <Delivery read={!!contact && reads >= msg.seq} label={contact && reads >= msg.seq ? a.readLabel : a.sentLabel} />
@@ -319,7 +320,7 @@ export function Conversation({ conv }: { conv: string }) {
     <View style={s.screen}>
       {picked ? (
         <Header title={a.selectedCount(picked.length)} back={() => setPicked(null)}>
-          <HeaderButton title={a.deleteSelected} onPress={() => picked.length && void remove(picked)} />
+          <HeaderButton title={a.deleteSelected} danger onPress={() => picked.length && void remove(picked)} />
         </Header>
       ) : (
         <Header
@@ -354,6 +355,7 @@ export function Conversation({ conv }: { conv: string }) {
           <View style={{ padding: 10 }}>
             {more ? <Button title={a.loadOlder} kind="plain" onPress={() => attempt(() => loadOlder(conv))} /> : null}
             <Text style={[s.hint, { textAlign: 'center' }]}>{official ? a.officialNote : a.retentionTop(retentionDays)}</Text>
+            {msgNumbers ? <Text style={[s.hint, { textAlign: 'center' }]} selectable>ID {conv}</Text> : null}
           </View>
         }
       />

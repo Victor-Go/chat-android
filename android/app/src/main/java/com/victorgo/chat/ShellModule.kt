@@ -88,6 +88,19 @@ class ShellModule(private val context: ReactApplicationContext) : ReactContextBa
     clipboard.setPrimaryClip(ClipData.newPlainText("", text))
   }
 
+  @ReactMethod
+  fun paste(promise: Promise) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    promise.resolve(clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: "")
+  }
+
+  /**
+   * How far local time is from UTC at that moment, in milliseconds, in the zone the phone is set to now. The script engine reads the
+   * zone once, when the app starts, and the app can stay running for days.
+   */
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun utcOffset(ms: Double): Double = java.util.TimeZone.getDefault().getOffset(ms.toLong()).toDouble()
+
   /** Milliseconds since the phone started, sleep included: an idle time that no clock change can move. */
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun elapsed(): Double = SystemClock.elapsedRealtime().toDouble()

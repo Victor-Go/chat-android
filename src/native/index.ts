@@ -29,12 +29,16 @@ export const Keys = NativeModules.ChatKeys as {
   open(sealed: string): Promise<string>
   readState(): Promise<string | null>
   writeState(json: string): Promise<null>
+  readList(): Promise<string | null>
+  writeList(json: string): Promise<null>
   wipe(): Promise<null>
 }
 
 export const Shell = NativeModules.ChatShell as {
   openLink(url: string): Promise<boolean>
   copy(text: string): void
+  paste(): Promise<string>
+  utcOffset(ms: number): number
   elapsed(): number
   background(): void
   version(): string

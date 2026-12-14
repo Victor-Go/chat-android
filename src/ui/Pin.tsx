@@ -8,6 +8,7 @@ import { canRetry, DAYS, enroll, forget, prepare, registration, unlock, type Day
 import { lockNow, signedIn, uncover, useApp } from '../app/lock'
 import { useWords, words } from '../app/words'
 import { dateTime } from '../app/dates'
+import { Addresses } from './Addresses'
 import { a as appText, Button, C, confirm, errorText, Field, s } from './kit'
 
 const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6)
@@ -159,6 +160,7 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
       </View>
       {reg && !over ? <Text style={[s.hint, { textAlign: 'center' }]}>{w.termUntil(dateTime(reg.expiresAt - skew))}</Text> : null}
       {over && onCancel ? <Button title={a.back} kind="plain" onPress={onCancel} /> : <Button title={w.usePassword} kind="plain" onPress={() => void usePassword()} />}
+      {over || busy ? null : <Addresses />}
     </View>
   )
 }

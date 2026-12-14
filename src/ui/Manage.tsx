@@ -1,10 +1,11 @@
 /**
- * The management pages most used on a phone: users, invites, settings, contact cards, status (calls, jobs, audit log) and the starter
- * administrator. Key destruction, wiping and the usage charts are on the web page only.
+ * Management, with the same pages as the web page (those about the server and the destructive ones are in ManagePages.tsx) and the same
+ * lock: after five minutes without a management action, and in a session opened with the unlock code, the password is asked for first.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, ScrollView, Switch, Text, View } from 'react-native'
-import { adminDeleteUser, adminSetAlias, rawApi, unlockAdmin } from '../../chat-front/src/chat/client'
+import { ADMIN_LOCK_MS, lockAdmin, markAdminAction, unlockedNow, useAdminLock } from '../../chat-front/src/chat/adminLock'
+import { adminDeleteUser, adminSetAlias, rawApi, unlockAdmin, type Progress } from '../../chat-front/src/chat/client'
 import { formatBytes } from '../../chat-front/src/chat/format'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
@@ -12,9 +13,9 @@ import { useLang } from '../../chat-front/src/chat/useChat'
 import { HANDLE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
 import { Shell } from '../native'
 import { useWords } from '../app/words'
-import { dateTime } from '../app/dates'
 import type { IconName } from './icons'
-import { Avatar, Button, C, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, SwipeBack, Tag, TitleBadge, toast } from './kit'
+import { Avatar, Button, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, SwipeBack, Tag, TitleBadge, toast } from './kit'
+import { AuditPage, AwsPage, EpochsPage, JobsPage, Pager, ReadsPage, RejectedPage, StatusPage, TestPage, when, WipeAllPage, WipeFavoritesPage, WipeMessagesPage, WritesPage, type PageProps, type Run } from './ManagePages'
 
 interface AdminUser {
   userId: string
@@ -27,6 +28,9 @@ interface AdminUser {
   failedCount: number
   suspended: boolean
   duressLocked?: boolean
+  messageCount?: number
+  messageLimit?: number | null
+  fileBytes?: number
   contactsBlocked: boolean
   canCall: boolean
   canConference: boolean
@@ -34,50 +38,51 @@ interface AdminUser {
   actions?: Record<'resetFailures' | 'logout' | 'suspend' | 'contactsBlocked' | 'canCall' | 'canConference' | 'alias' | 'delete', boolean>
 }
 
-const when = (t: number) => (t ? dateTime(t) : '—')
-
-/** Runs a management request; a locked management asks for the password and tries again. */
-function useAdmin() {
-  const [again, setAgain] = useState<{ run: () => void } | null>(null)
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const { a } = useLang()
-  const run = useCallback(<T,>(request: () => Promise<T>, done: (r: T) => void) => {
-    const go = () => {
-      request().then(done, (e) => {
-        if (e instanceof ApiError && e.code === 'stepup_required') setAgain({ run: go })
+/** Runs a management request. A "locked" answer puts management back behind the lock. */
+function useRun(): Run {
+  return useCallback(<T,>(request: () => Promise<T>, done: (r: T) => void) => {
+    request().then(
+      (r) => {
+        markAdminAction()
+        done(r)
+      },
+      (e) => {
+        if (e instanceof ApiError && e.code === 'stepup_required') lockAdmin()
         else toast(errorText(e))
-      })
-    }
-    go()
+      },
+    )
   }, [])
-  const unlockSheet = (
-    <Sheet visible={!!again} onClose={() => setAgain(null)} title={a.manage.locked}>
-      <Text style={s.hint}>{a.manage.lockedHint}</Text>
-      <Field label={a.currentPassword} value={password} secureTextEntry onChangeText={setPassword} />
-      {error ? <Text style={s.error}>{error}</Text> : null}
-      <Button
-        title={a.manage.unlock}
-        disabled={!password}
-        onPress={() => {
-          unlockAdmin(password).then(
-            () => {
-              const next = again
-              setAgain(null)
-              setPassword('')
-              setError(null)
-              next?.run()
-            },
-            () => setError(a.manage.unlockWrong),
-          )
-        }}
-      />
-    </Sheet>
-  )
-  return { run, unlockSheet }
 }
 
-type Run = ReturnType<typeof useAdmin>['run']
+function LockScreen() {
+  const { m, a } = useLang()
+  const [password, setPassword] = useState('')
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = () => {
+    if (!password || busy) return
+    setBusy(true)
+    setError(null)
+    unlockAdmin(password, setProgress)
+      .then(unlockedNow, (e) => setError(e instanceof ApiError && e.code === 'unauthorized' ? a.manage.unlockWrong : errorText(e)))
+      .finally(() => {
+        setBusy(false)
+        setProgress(null)
+      })
+  }
+  const step = progress ? { derive: m.stepDerive, pow: m.stepPow, server: m.stepServer, submit: m.stepSubmit, create: m.stepCreate, vault: m.stepVault }[progress.step] : ''
+  return (
+    <>
+      <Text style={s.section}>{a.manage.locked}</Text>
+      <Field label={m.password} value={password} secureTextEntry onChangeText={(v) => { setError(null); setPassword(v) }} onSubmitEditing={submit} />
+      <Text style={s.hint}>{a.manage.lockedHint}</Text>
+      {step ? <Text style={s.hint}>{step}{progress?.fraction !== undefined ? ` ${Math.round(progress.fraction * 100)}%` : ''}</Text> : null}
+      {error ? <Text style={s.error}>{error}</Text> : null}
+      <Button title={busy ? a.working : a.manage.unlock} busy={busy} disabled={!password} onPress={submit} />
+    </>
+  )
+}
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -88,7 +93,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
   )
 }
 
-function Users({ run }: { run: Run }) {
+function Users({ run }: PageProps) {
   const { a } = useLang()
   const w = useWords()
   const [q, setQ] = useState('')
@@ -97,6 +102,8 @@ function Users({ run }: { run: Run }) {
   const [total, setTotal] = useState(0)
   const [chosen, setChosen] = useState<string | null>(null)
   const [alias, setAlias] = useState('')
+  const [subject, setSubject] = useState('')
+  const canCard = useChat((st) => st.permissions.includes('cards'))
   const user = users.find((u) => u.userId === chosen)
   const load = useCallback(() => {
     run(
@@ -126,15 +133,14 @@ function Users({ run }: { run: Run }) {
           </Row>
         ))}
       </View>
-      <Text style={s.hint}>{a.manage.total(total)}</Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {page > 0 ? <Button title={a.manage.prev} kind="plain" onPress={() => setPage(page - 1)} /> : null}
-        {(page + 1) * 20 < total ? <Button title={a.manage.next} kind="plain" onPress={() => setPage(page + 1)} /> : null}
-      </View>
+      <Pager page={page} total={total} onChange={setPage} />
       <Sheet visible={!!user} onClose={() => setChosen(null)} title={user ? `@${user.handle}` : ''}>
         {user ? (
           <>
             <Text style={s.hint}>{a.manage.registeredAt} {when(user.createdAt)} · {a.manage.logins} {user.loginCount} · {a.manage.failures} {user.failedCount}</Text>
+            <Text style={s.hint}>{a.manage.state}: {user.duressLocked ? a.manage.duressTag : user.suspended ? a.manage.suspendedState : a.manage.activeState}</Text>
+            {user.messageCount !== undefined ? <Text style={s.hint}>{a.manage.messageCountMonth}: {a.usageValue(user.messageCount, user.messageLimit ?? null)}</Text> : null}
+            <Text style={s.hint}>{a.manage.fileBytesMonth}: {formatBytes(user.fileBytes ?? 0)}</Text>
             {user.ips.map((i) => <Text key={i.ip} style={s.hint}>{i.ip} · {when(i.at)}</Text>)}
             {user.duressLocked ? <Text style={s.error}>{a.manage.duressNote}</Text> : null}
             {user.actions?.contactsBlocked ? <Toggle label={a.manage.contactsBlocked} value={user.contactsBlocked} onChange={(v) => post('contacts-blocked', { blocked: v })} /> : null}
@@ -144,6 +150,25 @@ function Users({ run }: { run: Run }) {
               <>
                 <Field label={a.aliasLabel} value={alias} maxLength={HANDLE_MAX} onChangeText={(t) => setAlias(sanitizeHandleInput(t))} />
                 <Button title={a.aliasSave} kind="plain" onPress={() => act(() => adminSetAlias(user.userId, alias))} />
+              </>
+            ) : null}
+            {canCard && user.role !== 'admin' ? (
+              <>
+                <Field label={a.manage.sendCardFind} value={subject} maxLength={HANDLE_MAX} onChangeText={(t) => setSubject(sanitizeHandleInput(t))} />
+                <Button
+                  title={a.manage.sendCard}
+                  kind="plain"
+                  disabled={!subject}
+                  onPress={() =>
+                    run(
+                      async () => rawApi().post('/admin/cards', { recipientId: user.userId, subjectId: await findId(subject), expiresInDays: 3 }),
+                      () => {
+                        toast(a.manage.sendCardDone(user.handle, subject))
+                        setSubject('')
+                      },
+                    )
+                  }
+                />
               </>
             ) : null}
             {user.actions?.resetFailures ? <Button title={a.manage.resetFailures} kind="plain" onPress={() => post('reset-failures')} /> : null}
@@ -178,7 +203,7 @@ interface Invite {
   uses?: { userId: string; handle: string; at: number }[]
 }
 
-function Invites({ run }: { run: Run }) {
+function Invites({ run }: PageProps) {
   const { a } = useLang()
   const [list, setList] = useState<Invite[]>([])
   const [note, setNote] = useState('')
@@ -220,7 +245,8 @@ type Config = Record<string, boolean | number>
 const toggles = ['inviteRequired', 'registrationOpen', 'fileEnabled', 'globalContactsBlocked'] as const
 const numbers = ['groupMax', 'retentionDays', 'favoriteMax', 'fileMonthlyMB'] as const
 
-function Settings({ run }: { run: Run }) {
+function Settings({ run, go }: PageProps) {
+  const canWipeAll = useChat((st) => st.permissions.includes('wipe_all'))
   const { a } = useLang()
   const [cfg, setCfg] = useState<Config | null>(null)
   useEffect(() => run(() => rawApi().get<Config>('/admin/config'), setCfg), [run])
@@ -251,11 +277,12 @@ function Settings({ run }: { run: Run }) {
           }}
         />
       ))}
+      {canWipeAll ? <Button title={a.manage.wipeAll} kind="danger" onPress={() => go('config/wipe-all')} /> : null}
     </>
   )
 }
 
-function Starter({ run }: { run: Run }) {
+function Starter({ run }: PageProps) {
   const { a } = useLang()
   const [starter, setStarter] = useState('')
   const [current, setCurrent] = useState('')
@@ -277,22 +304,25 @@ interface Card {
   expiresAt: number
 }
 
-function Cards({ run }: { run: Run }) {
+/** The user with exactly this handle, found through the administrator's search (the card requests take ids). */
+async function findId(handle: string): Promise<string> {
+  const r = await rawApi().get<{ users: AdminUser[] }>(`/admin/users?q=${encodeURIComponent(handle)}&offset=0&limit=20`)
+  const user = r.users.find((u) => u.handle.toLowerCase() === handle.toLowerCase())
+  if (!user) throw new ApiError(404, 'not_found')
+  return user.userId
+}
+
+function Cards({ run }: PageProps) {
   const { a } = useLang()
   const [list, setList] = useState<Card[]>([])
   const [recipient, setRecipient] = useState('')
   const [subject, setSubject] = useState('')
+  const [days, setDays] = useState('3')
   const load = useCallback(() => run(() => rawApi().get<{ cards: Card[] }>('/admin/cards?offset=0&limit=50'), (r) => setList(r.cards)), [run])
   useEffect(load, [load])
-  const find = async (handle: string) => {
-    const r = await rawApi().get<{ users: AdminUser[] }>(`/admin/users?q=${encodeURIComponent(handle)}&offset=0&limit=20`)
-    const user = r.users.find((u) => u.handle.toLowerCase() === handle.toLowerCase())
-    if (!user) throw new ApiError(404, 'not_found')
-    return user.userId
-  }
   const issue = () =>
     run(
-      async () => rawApi().post('/admin/cards', { recipientId: await find(recipient), subjectId: await find(subject), expiresInDays: 7 }),
+      async () => rawApi().post('/admin/cards', { recipientId: await findId(recipient), subjectId: await findId(subject), expiresInDays: Math.min(30, Math.max(1, Number(days) || 3)) }),
       () => {
         setRecipient('')
         setSubject('')
@@ -304,6 +334,7 @@ function Cards({ run }: { run: Run }) {
       <Text style={s.hint}>{a.manage.cardsNote}</Text>
       <Field label={a.manage.cardRecipient} value={recipient} onChangeText={(t) => setRecipient(sanitizeHandleInput(t))} />
       <Field label={a.manage.cardSubject} value={subject} onChangeText={(t) => setSubject(sanitizeHandleInput(t))} />
+      <Field label={a.manage.expiresInDays} value={days} keyboardType="number-pad" maxLength={2} onChangeText={setDays} />
       <Button title={a.manage.issueCard} disabled={!recipient || !subject} onPress={issue} />
       <View style={s.group}>
         {list.map((c) => (
@@ -320,107 +351,21 @@ function Cards({ run }: { run: Run }) {
   )
 }
 
-interface Job {
-  name: string
-  lastRunAt: number
-  lastOk: boolean | null
-  attempts: number
-}
-interface Audit {
-  at: number
-  actor: string
-  action: string
-  target: string
-}
-
-function Status({ run }: { run: Run }) {
-  const { a } = useLang()
-  const [status, setStatus] = useState<Record<string, unknown> | null>(null)
-  const [calls, setCalls] = useState<{ total: number; relayed: number } | null>(null)
-  const permissions = useChat((st) => st.permissions)
-  const load = useCallback(() => {
-    run(() => rawApi().get<Record<string, unknown>>('/admin/status'), setStatus)
-    run(() => rawApi().get<{ total: number; relayed: number }>('/admin/calls'), setCalls)
-  }, [run])
-  useEffect(load, [load])
-  return (
-    <>
-      {status ? (
-        <View style={[s.group, { padding: 12 }]}>
-          <Text style={s.hint}>{a.manage.version}: {String(status.version)}</Text>
-          <Text style={s.hint}>{a.manage.users_}: {String(status.users)} · {a.manage.online}: {String(status.online)}</Text>
-          {typeof status.fileBytes === 'number' ? <Text style={s.hint}>{a.manage.fileBytes}: {formatBytes(status.fileBytes)}</Text> : null}
-        </View>
-      ) : null}
-      {calls ? (
-        <View style={[s.group, { padding: 12, gap: 8 }]}>
-          <Text style={s.hint}>{a.manage.callsNow}: {a.manage.callsCount(calls.total, calls.relayed)}</Text>
-          {permissions.includes('users.manage') ? (
-            <Button
-              title={a.manage.endAllCalls}
-              kind="danger"
-              onPress={async () => {
-                if (await confirm({ title: a.manage.confirmEndAllCalls, danger: true })) run(() => rawApi().post('/admin/calls/end'), load)
-              }}
-            />
-          ) : null}
-        </View>
-      ) : null}
-    </>
-  )
-}
-
-function Jobs({ run }: { run: Run }) {
-  const { a } = useLang()
-  const [jobs, setJobs] = useState<Job[]>([])
-  const load = useCallback(() => run(() => rawApi().get<{ jobs: Job[] }>('/admin/jobs'), (r) => setJobs(r.jobs)), [run])
-  useEffect(load, [load])
-  return (
-    <View style={s.group}>
-      {jobs.map((j) => (
-        <View key={j.name} style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.rowText}>{(a.manage.jobNames as Record<string, string>)[j.name] ?? j.name}</Text>
-            <Text style={[s.hint, j.lastOk === false && { color: C.danger }]}>
-              {j.lastRunAt ? when(j.lastRunAt) : a.manage.never} {j.lastOk === false ? a.manage.jobFailed(j.attempts) : j.lastOk ? a.manage.jobOk : ''}
-            </Text>
-          </View>
-          <Button title={a.manage.runNow} kind="plain" onPress={() => run(() => rawApi().post(`/admin/jobs/${j.name}/run`), load)} />
-        </View>
-      ))}
-    </View>
-  )
-}
-
-function AuditLog({ run }: { run: Run }) {
-  const [audit, setAudit] = useState<Audit[]>([])
-  useEffect(() => run(() => rawApi().get<{ audit: Audit[] }>('/admin/audit?offset=0&limit=30'), (r) => setAudit(r.audit)), [run])
-  return (
-    <View style={s.group}>
-      {audit.map((e, i) => (
-        <View key={i} style={[s.row, { flexDirection: 'column', alignItems: 'flex-start', gap: 2 }]}>
-          <Text style={s.rowText}>{e.actor} · {e.action} · {e.target}</Text>
-          <Text style={s.hint}>{when(e.at)}</Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
 interface Entry {
   id: string
   title: string
   icon: IconName
   color: string
   show: boolean
-  View: (props: { run: Run }) => React.ReactNode
+  View: (props: PageProps) => React.ReactNode
 }
 
 /** The menu and its pages, grouped and drawn as on the web page. */
 export function Manage() {
   const { a } = useLang()
   const permissions = useChat((st) => st.permissions)
-  const { run, unlockSheet } = useAdmin()
+  const locked = useAdminLock((st) => st.locked)
+  const run = useRun()
   const [page, setPage] = useState('')
   const has = (p: string) => permissions.includes(p)
   const groups: Entry[][] = [
@@ -432,28 +377,51 @@ export function Manage() {
       { id: 'config', title: a.manage.config, icon: 'slidersHorizontal', color: '#8e8e93', show: has('config'), View: Settings },
     ],
     [
-      { id: 'status', title: a.manage.status, icon: 'activity', color: '#34c759', show: has('status'), View: Status },
-      { id: 'jobs', title: a.manage.jobs, icon: 'timer', color: '#ff9500', show: has('jobs'), View: Jobs },
-      { id: 'audit', title: a.manage.audit, icon: 'scrollText', color: '#5856d6', show: has('audit'), View: AuditLog },
+      { id: 'status', title: a.manage.status, icon: 'activity', color: '#34c759', show: has('status'), View: StatusPage },
+      { id: 'aws', title: a.manage.aws, icon: 'cloud', color: '#0a84ff', show: has('aws'), View: AwsPage },
+      { id: 'epochs', title: a.manage.epochs, icon: 'keyRound', color: '#af52de', show: has('epochs'), View: EpochsPage },
+      { id: 'jobs', title: a.manage.jobs, icon: 'timer', color: '#ff9500', show: has('jobs'), View: JobsPage },
+      { id: 'audit', title: a.manage.audit, icon: 'scrollText', color: '#5856d6', show: has('audit'), View: AuditPage },
     ],
+    [{ id: 'test', title: a.manage.test, icon: 'flaskConical', color: '#8e8e93', show: has('test'), View: TestPage }],
   ]
-  const open = groups.flat().find((p) => p.id === page && p.show)
-  // The phone's back button goes back to the menu; without this it would leave the app, which locks it.
+  // Pages reached from another page: the id of the page above is the start of theirs.
+  const inner: Entry[] = [
+    { id: 'status/reads', title: a.manage.readCost, icon: 'activity', color: '', show: has('status'), View: ReadsPage },
+    { id: 'status/writes', title: a.manage.writeCost, icon: 'activity', color: '', show: has('status'), View: WritesPage },
+    { id: 'status/rejected', title: a.manage.recentErrors, icon: 'info', color: '', show: has('status'), View: RejectedPage },
+    { id: 'config/wipe-all', title: a.manage.wipeAll, icon: 'info', color: '', show: has('wipe_all'), View: WipeAllPage },
+    { id: 'epochs/wipe-messages', title: a.manage.wipeMessages, icon: 'info', color: '', show: has('wipe'), View: WipeMessagesPage },
+    { id: 'epochs/wipe-favourites', title: a.manage.wipeFavorites, icon: 'info', color: '', show: has('wipe'), View: WipeFavoritesPage },
+  ]
+  const open = locked ? undefined : [...groups.flat(), ...inner].find((p) => p.id === page && p.show)
+  const up = () => setPage(page.includes('/') ? page.slice(0, page.indexOf('/')) : '')
   useEffect(() => {
-    if (!page) return
+    const check = () => {
+      if (Date.now() - useAdminLock.getState().last > ADMIN_LOCK_MS) lockAdmin()
+    }
+    check()
+    const timer = setInterval(check, 5000)
+    return () => clearInterval(timer)
+  }, [])
+  // The phone's back button goes up a page; without this it would leave the app, which locks it.
+  useEffect(() => {
+    if (!open) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPage('')
+      up()
       return true
     })
     return () => back.remove()
-  }, [page])
+  })
   return (
-    <SwipeBack onBack={open ? () => setPage('') : undefined}>
+    <SwipeBack onBack={open ? up : undefined}>
     <View style={s.screen}>
-      <Header title={open ? open.title : a.manage.title} back={open ? () => setPage('') : undefined} />
-      <ScrollView key={page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-        {open ? (
-          <open.View run={run} />
+      <Header title={open ? open.title : a.manage.title} back={open ? up : undefined} />
+      <ScrollView key={locked ? 'locked' : page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        {locked ? (
+          <LockScreen />
+        ) : open ? (
+          <open.View run={run} go={setPage} />
         ) : (
           groups.map((rows, i) =>
             rows.some((p) => p.show) ? (
@@ -464,7 +432,6 @@ export function Manage() {
           )
         )}
       </ScrollView>
-      {unlockSheet}
     </View>
     </SwipeBack>
   )

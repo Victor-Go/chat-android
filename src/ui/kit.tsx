@@ -102,9 +102,9 @@ export function Header({ title, back, backIcon = 'chevronLeft', children }: { ti
 }
 
 /** A button of a header: words, or one of the web page's icons (the words then name it for a screen reader). */
-export const HeaderButton = ({ title, onPress, icon }: { title: string; onPress: () => void; icon?: IconName }) => (
+export const HeaderButton = ({ title, onPress, icon, danger }: { title: string; onPress: () => void; icon?: IconName; danger?: boolean }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={s.headerButton}>
-    {icon ? <Icon name={icon} size={24} color={C.accent} /> : <Text style={s.headerButtonText}>{title}</Text>}
+    {icon ? <Icon name={icon} size={24} color={danger ? C.danger : C.accent} /> : <Text style={[s.headerButtonText, danger && { color: C.danger }]}>{title}</Text>}
   </Pressable>
 )
 

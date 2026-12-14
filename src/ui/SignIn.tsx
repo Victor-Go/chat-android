@@ -1,5 +1,5 @@
 /** The web page's sign-in and sign-up, with the same checks and texts. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Cancelled, cancelWorkNow, login, register, type Progress } from '../../chat-front/src/chat/client'
 import { ApiError } from '../../chat-front/src/chat/net/api'
@@ -8,8 +8,9 @@ import { useHealth, useLang } from '../../chat-front/src/chat/useChat'
 import { checkHandle, checkPassword, HANDLE_MAX, INVITE_MAX, normalizePassword, PASSWORD_MAX, sanitizeHandleInput, sanitizeInvite } from '../../chat-front/src/chat/validation'
 import { forget } from '../app/device'
 import { signedIn, useApp } from '../app/lock'
-import { server } from '../app/server'
+import { lookAgain, server } from '../app/server'
 import { useWords } from '../app/words'
+import { Addresses } from './Addresses'
 import { Button, C, errorText, Field, s } from './kit'
 
 export function SignIn() {
@@ -27,6 +28,10 @@ export function SignIn() {
   const [busy, setBusy] = useState(false)
   const { state, connectivity, recheck } = useHealth()
   const inviteRequired = (state.kind === 'ok' || state.kind === 'slow') && state.health.features.inviteRequired
+  const unreachable = connectivity.kind === 'allDown' || connectivity.kind === 'httpDown' || connectivity.kind === 'wsDown'
+  useEffect(() => {
+    if (unreachable) lookAgain()
+  }, [unreachable])
 
   const problem = tab === 'up' && handle ? checkHandle(handle) : null
   const failing = new Set(checkPassword(password))
@@ -123,6 +128,7 @@ export function SignIn() {
           <Button title={m.cancel} kind="plain" onPress={cancelWorkNow} />
         </>
       ) : null}
+      {busy ? null : <Addresses />}
     </ScrollView>
   )
 }

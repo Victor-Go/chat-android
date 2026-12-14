@@ -16,7 +16,7 @@ import { useWords } from '../app/words'
 import { askToNotify, configureAlerts } from '../app/alerts'
 import { Alerts, onNative, Shell } from '../native'
 import { dateTime } from '../app/dates'
-import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, Name, Overlay, Row, s, Sheet, TitleBadge, toast, MenuRow } from './kit'
+import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, HeaderButton, Name, Overlay, Row, s, Sheet, TitleBadge, toast, MenuRow } from './kit'
 
 function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
   const { a } = useLang()
@@ -63,7 +63,7 @@ function Favorites({ onClose }: { onClose: () => void }) {
     <Overlay animationType="slide" onRequestClose={onClose}>
       <View style={s.screen}>
         <Header title={a.favorites} back={onClose}>
-          <Button title={a.noteNew} kind="plain" onPress={() => setEditing({ id: null, text: '' })} />
+          <HeaderButton title={a.noteNew} icon="plus" onPress={() => setEditing({ id: null, text: '' })} />
         </Header>
         <ScrollView contentContainerStyle={s.body}>
           {favorites.length ? favorites.map((f) => <FavoriteRow key={f.id} f={f} onEdit={() => setEditing({ id: f.id, text: f.text ?? '' })} />) : <Text style={s.hint}>{a.noFavorites}</Text>}
@@ -200,10 +200,10 @@ function Settings({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function Me({ pin }: { pin: boolean }) {
+export function Me() {
   const { a } = useLang()
   const w = useWords()
-  const { me, usage, favorites, title } = useChat()
+  const { me, usage, favorites } = useChat()
   const [page, setPage] = useState<'' | 'favorites' | 'settings'>('')
   useEffect(() => {
     void refreshUsage().catch(() => {})
@@ -224,7 +224,6 @@ export function Me({ pin }: { pin: boolean }) {
           <Avatar userId={me.userId} size={76} role={me.role} />
           <Name text={`@${me.handle}${me.alias ? ` (${me.alias})` : ''}`} center />
           <TitleBadge userId={me.userId} role={me.role} />
-          {pin && title ? <Text style={s.hint}>{w.adminNeedsPassword}</Text> : null}
         </View>
         {usage ? (
           <View style={[s.group, { padding: 12 }]}>

@@ -137,6 +137,29 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
         null
       }
 
+  /** The newest signed address list the app has had. It is public and signed, so it is kept as it is, and `wipe` leaves it. */
+  @ReactMethod
+  fun readList(promise: Promise) =
+      run(promise) {
+        val list = AtomicFile(File(context.noBackupFilesDir, "addresses.json"))
+        if (list.baseFile.exists()) String(list.readFully(), Charsets.UTF_8) else null
+      }
+
+  @ReactMethod
+  fun writeList(json: String, promise: Promise) =
+      run(promise) {
+        val list = AtomicFile(File(context.noBackupFilesDir, "addresses.json"))
+        val out = list.startWrite()
+        try {
+          out.write(json.toByteArray(Charsets.UTF_8))
+          list.finishWrite(out)
+        } catch (e: Exception) {
+          list.failWrite(out)
+          throw e
+        }
+        null
+      }
+
   /** The file and every key: nothing that was kept can be opened again. */
   @ReactMethod
   fun wipe(promise: Promise) =
