@@ -5,7 +5,7 @@ import { callInProgress, lock as signOut, touch } from '../../chat-front/src/cha
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { useChat } from '../../chat-front/src/chat/store'
-import { Audio, onNative, Shell } from '../native'
+import { Audio, Browser, onNative, Shell } from '../native'
 import { setCovered } from '../platform/browser'
 import { connect, server } from './server'
 import { askToNotify, listen, resumeFromAlerts } from './alerts'
@@ -37,12 +37,14 @@ export const touched = (): void => {
 }
 
 const cover = (on: boolean) => {
+  if (on) Browser.close()
   setCovered(on)
   useApp.setState({ covered: on })
 }
 
 /** The screen to sign in on: the code when this phone has one, else the password. */
 async function signedOutScreen(notice: AppState['notice']): Promise<void> {
+  Browser.close()
   const reg = await registration()
   if (reg && Date.now() >= reg.expiresAt) {
     await forget()
@@ -111,6 +113,11 @@ export async function start(): Promise<void> {
 
   onNative('chatLeft', leave)
   onNative('chatScreenOff', leave)
+  onNative('chatBrowserTouch', touched)
+  // A call must not ring behind a web page.
+  useChat.subscribe((s, before) => {
+    if (s.call && !before.call) Browser.close()
+  })
 
   // The session ended under the app's feet: by the server, or by its time.
   useChat.subscribe((s, before) => {

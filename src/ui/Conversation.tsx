@@ -9,7 +9,7 @@ import { dayKey } from '../../chat-front/src/chat/format'
 import { clock, date, dayLine } from '../app/dates'
 import { isPicture, drawSize } from '../../chat-front/src/chat/image'
 import { errorOf } from '../../chat-front/src/chat/i18nApp'
-import { splitLinks } from '../../chat-front/src/chat/links'
+import { isOwnSite, splitLinks } from '../../chat-front/src/chat/links'
 import { applyMention, mentionQuery, suggest } from '../../chat-front/src/chat/mentions'
 import { cardStatus, officialText, parseCard } from '../../chat-front/src/chat/official'
 import { quoteInto, splitBlocks, splitBold } from '../../chat-front/src/chat/richText'
@@ -20,13 +20,18 @@ import { stopVoice, usePlayingVoice } from '../../chat-front/src/chat/voicePlaye
 import { formatDuration } from '../../chat-front/src/chat/voice'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
-import { Media, Shell } from '../native'
+import { Browser, Media, onNative, Shell } from '../native'
 import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery, SwipeBack, SystemCard } from './kit'
 import { record, type Recording } from './recorder'
 import { Icon } from './icons'
 import { ContactInfo, GroupInfo } from './Details'
 
 const noMessages: Msg[] = []
+
+/** A stranger's address: warned of first, then left to the phone's browser. */
+async function askOut(url: string, a: ReturnType<typeof useLang>['a']) {
+  if (await confirm({ title: a.linkTitle, body: `${a.linkWarn}\n\n${url}`, yes: a.linkOpen })) void Shell.openLink(url)
+}
 
 function Body({ text, mine, onLink }: { text: string; mine: boolean; onLink: (url: string) => void }) {
   const color = mine ? C.mineText : C.text
@@ -156,6 +161,9 @@ export function Conversation({ conv }: { conv: string }) {
     return () => clearInterval(t)
   }, [recording])
 
+  // A step from one of our own pages to a stranger's address comes back here.
+  useEffect(() => onNative<string>('chatBrowserOut', (url) => void askOut(url, a)), [a])
+
   const moderator = moderatesGroup(group, me?.userId ?? '', permissions)
   const noDelete = deletionOff(group, me)
   const muted = !!group && !moderator && me?.role !== 'admin' && (group.muted || group.mutedUsers?.includes(me?.userId ?? ''))
@@ -176,8 +184,10 @@ export function Conversation({ conv }: { conv: string }) {
     typed('')
     attempt(() => sendText(conv, body))
   }
-  const openLink = async (url: string) => {
-    if (await confirm({ title: a.linkTitle, body: `${a.linkWarn}\n\n${url}`, yes: a.linkOpen })) void Shell.openLink(url)
+  const openLink = (url: string) => {
+    // Our own sites open at once and inside the app, so that coming back asks for no code.
+    if (isOwnSite(url)) Browser.open(url, C.card, C.text, a.close)
+    else void askOut(url, a)
   }
   const pick = async () => {
     const file = await Media.pick()
@@ -218,7 +228,7 @@ export function Conversation({ conv }: { conv: string }) {
     const p = msg.payload
     if (msg.deleted) return <Text style={s.hint}>{a.messageDeleted}</Text>
     if (!p) return <Text style={s.hint}>{msg.lost === 'destroyed' ? a.undecryptable : a.unverified}</Text>
-    if (p.k === 'text') return <Body text={p.text} mine={msg.mine} onLink={(u) => void openLink(u)} />
+    if (p.k === 'text') return <Body text={p.text} mine={msg.mine} onLink={openLink} />
     if (p.k === 'voice') {
       const on = playing?.includes(msg.id)
       return (

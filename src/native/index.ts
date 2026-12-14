@@ -61,6 +61,12 @@ export const Media = NativeModules.ChatMedia as {
   release(): void
 }
 
+/** Pages of our own sites, shown over the app: BrowserModule.kt. */
+export const Browser = NativeModules.ChatBrowser as {
+  open(url: string, barColor: string, textColor: string, closeLabel: string): void
+  close(): void
+}
+
 export const onNative = <T>(event: string, run: (data: T) => void): (() => void) => {
   const sub = DeviceEventEmitter.addListener(event, run)
   return () => sub.remove()
