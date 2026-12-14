@@ -82,9 +82,12 @@ android {
         applicationId "com.victorgo.chat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // A release is numbered by its build, so that each installs over the one before; its name is the tag.
-        versionCode((System.getenv("CHAT_VERSION_CODE") ?: "1").toInteger())
-        versionName(System.getenv("CHAT_VERSION_NAME") ?: "0.0.1")
+        // The name is the tag (1.2.3) and the number comes from it (10203), so that each release installs over the one before,
+        // wherever it was built.
+        def release = System.getenv("CHAT_VERSION_NAME") ?: "0.0.1"
+        def parts = release.tokenize(".").collect { it.toInteger() }
+        versionCode(parts[0] * 10000 + parts[1] * 100 + parts[2])
+        versionName(release)
         externalNativeBuild {
             cmake {
                 // Libraries generated for an older React Native call a method that 0.89 deprecates, and build with -Werror.
