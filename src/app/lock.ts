@@ -102,8 +102,10 @@ export async function start(): Promise<void> {
   started = true
   await connect()
   touched()
+  // Before any screen: what a screen measures as it opens would otherwise include the time the questions took.
+  await askAtFirstStart().catch(() => undefined)
+  touched()
   await signedOutScreen(null)
-  void askAtFirstStart()
 
   onNative('chatLeft', leave)
   onNative('chatScreenOff', leave)
