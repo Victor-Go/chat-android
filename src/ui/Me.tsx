@@ -14,6 +14,7 @@ import { forget, remove } from '../app/device'
 import { lockNow, quietly, useApp } from '../app/lock'
 import { useUpdate } from '../app/update'
 import { useWords } from '../app/words'
+import { Icon } from './icons'
 import { touchUpdate } from './updates'
 import { askToNotify, configureAlerts } from '../app/alerts'
 import { Alerts, onNative, Shell } from '../native'
@@ -104,6 +105,8 @@ function Settings({ onClose }: { onClose: () => void }) {
   const w = useWords()
   const { me, sound, groups, socket } = useChat()
   const [page, setPage] = useState<'' | 'handle' | 'password' | 'delete'>('')
+  // A row with a > opens its choices in a window; it does not change by itself when it is touched.
+  const [choose, setChoose] = useState<'' | 'language' | 'sound' | 'alerts'>('')
   const [first, setFirst] = useState('')
   const [second, setSecond] = useState('')
   const [busy, setBusy] = useState(false)
@@ -145,15 +148,24 @@ function Settings({ onClose }: { onClose: () => void }) {
     void askToNotify()
   }
 
+  type Option = { label: string; on: boolean; apply: () => void }
+  const options: { title: string; items: Option[] } | null =
+    choose === 'language'
+      ? { title: a.language, items: [{ label: '中文', on: lang === 'zh', apply: () => attempt(() => saveLanguage('zh')) }, { label: 'English', on: lang === 'en', apply: () => attempt(() => saveLanguage('en')) }] }
+      : choose === 'sound'
+        ? { title: a.soundLabel, items: [{ label: a.soundOn, on: sound, apply: () => attempt(() => setSoundEnabled(true)) }, { label: a.manage.switchOff, on: !sound, apply: () => attempt(() => setSoundEnabled(false)) }] }
+        : choose === 'alerts'
+          ? { title: w.alerts, items: [{ label: w.alertsOn, on: alerts, apply: toggleAlerts }, { label: w.alertsOff, on: !alerts, apply: toggleAlerts }] }
+          : null
   return (
     <Overlay animationType="slide" onRequestClose={onClose} color={C.bg}>
       <View style={s.screen}>
         <Header title={a.tabSettings} back={onClose} />
         <ScrollView contentContainerStyle={s.body}>
           <View style={s.group}>
-            <MenuRow icon="globe" color="#007aff" title={a.language} value={lang === 'zh' ? '中文' : 'English'} onPress={() => attempt(() => saveLanguage(lang === 'zh' ? 'en' : 'zh'))} />
-            <MenuRow icon="volume2" color="#ff2d55" title={a.soundLabel} value={sound ? a.soundOn : a.manage.switchOff} onPress={() => attempt(() => setSoundEnabled(!sound))} />
-            <MenuRow icon="bell" color="#ff3b30" title={w.alerts} value={alerts ? w.alertsOn : w.alertsOff} onPress={toggleAlerts} />
+            <MenuRow icon="globe" color="#007aff" title={a.language} value={lang === 'zh' ? '中文' : 'English'} onPress={() => setChoose('language')} />
+            <MenuRow icon="volume2" color="#ff2d55" title={a.soundLabel} value={sound ? a.soundOn : a.manage.switchOff} onPress={() => setChoose('sound')} />
+            <MenuRow icon="bell" color="#ff3b30" title={w.alerts} value={alerts ? w.alertsOn : w.alertsOff} onPress={() => setChoose('alerts')} />
             {alerts && !awake ? <MenuRow icon="batteryCharging" color="#34c759" title={w.battery} value={w.batteryAsk} onPress={() => Alerts.askBattery()} /> : null}
           </View>
           <View style={s.group}>
@@ -168,15 +180,32 @@ function Settings({ onClose }: { onClose: () => void }) {
             <MenuRow icon="trash2" color="#ff3b30" title={a.deleteAccount} danger onPress={() => show('delete')} />
           </View>
         </ScrollView>
+        <Sheet visible={!!options} onClose={() => setChoose('')} title={options?.title}>
+          {options?.items.map((item) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: item.on }}
+              onPress={() => {
+                setChoose('')
+                if (!item.on) item.apply()
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14 }}
+            >
+              <Text style={[s.rowText, { flex: 1 }]}>{item.label}</Text>
+              {item.on ? <Icon name="check" size={20} color={C.accent} /> : null}
+            </Pressable>
+          ))}
+        </Sheet>
         <Sheet visible={page === 'handle'} onClose={() => show('')} title={a.changeHandle}>
           <Field label={a.newHandle} value={first} maxLength={HANDLE_MAX} onChangeText={(t) => setFirst(sanitizeHandleInput(t))} />
           {note ? <Text style={s.error}>{note}</Text> : null}
           <Button title={a.changeHandle} busy={busy} disabled={!!checkHandle(first)} onPress={() => void run(() => changeHandle(first, () => undefined), () => { show(''); toast(a.handleChanged) })} />
         </Sheet>
         <Sheet visible={page === 'password'} onClose={() => show('')} title={a.changePassword}>
-          <Field label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
-          <Field label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
-          {second ? checkPassword(second).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
+          <Field keyboard label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
+          <Field keyboard label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
+          {second ? checkPassword(second).filter((k) => k in m.rule).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
           {second && checkPassword(second).includes('chars') ? <Text style={[s.hint, { color: C.danger }]}>{m.badChars(badPasswordChars(second).join(' '))}</Text> : null}
           {note ? <Text style={s.error}>{note}</Text> : null}
           <Button
@@ -194,7 +223,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           <Text style={s.hint}>{a.deleteAccountHint}</Text>
           {groups.filter((g) => g.ownerId === me.userId).length ? <Text style={s.error}>{a.deleteOwnedGroups(groups.filter((g) => g.ownerId === me.userId).length)}</Text> : null}
           <Field label={a.typeToConfirm(me.handle)} value={first} onChangeText={setFirst} />
-          <Field label={a.currentPassword} value={second} secureTextEntry onChangeText={setSecond} />
+          <Field keyboard label={a.currentPassword} value={second} secureTextEntry onChangeText={setSecond} />
           {note ? <Text style={s.error}>{note}</Text> : null}
           <Button title={a.deleteAccount} kind="danger" busy={busy} disabled={first !== me.handle || !second} onPress={() => void run(() => quietly(() => deleteAccount(second)), () => void quietly(async () => { await forget(); await lockNow(); useApp.setState({ screen: 'password', notice: null }) }))} />
         </Sheet>

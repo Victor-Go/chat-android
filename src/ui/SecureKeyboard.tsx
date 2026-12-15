@@ -3,17 +3,30 @@
  * typed on it goes straight into the field and never through a keyboard app, which could record it. It writes only characters a
  * password may hold (validation.ts), apart from the shift state, so a password made here can always be typed here.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path, Rect } from 'react-native-svg'
 import { create } from 'zustand'
 import { useWords } from '../app/words'
 import { KeySound, Shell } from '../native'
+import { SmoothHeight } from './SmoothHeight'
 import { LETTERS, NUMBERS, SYMBOLS } from './keyboardLayout'
+
+/**
+ * Which window a keyboard belongs to. A window of its own (a sheet, an overlay) is separate from the screen under it, so it shows
+ * the keyboard itself, and only for the fields inside it.
+ */
+export const KeyboardScope = createContext('root')
+
+/**
+ * How much room the keyboard leaves under itself for the system's navigation bar. A window of its own (a sheet) reaches under the bar and
+ * says so; the screen of the app is already kept clear of it, so there it is nothing.
+ */
+export const KeyboardInset = createContext(0)
 
 /** What the keyboard on screen types into. */
 export type KeyTarget = {
+  scope: string
   /** A secret field: a screen reader must not say which key was pressed. */
   secure: boolean
   /** Whether the field takes this character: a key it would drop is shown dimmed and does nothing. */
@@ -36,10 +49,26 @@ const ROW_GAP = 11
 const GAP = 6
 const PAD = 3
 
+/** The height of the whole keyboard: four rows with the gaps between them, the padding, and the room under it for the system's bar. */
+const boardHeight = (bottomInset: number) => 8 + 4 * KEY_HEIGHT + 3 * ROW_GAP + 8 + bottomInset
+
 /** Shown at the bottom of a screen that has fields using it. Nothing while no such field is focused. */
 export function SecureKeyboardHost() {
   const target = useKeyboard((st) => st.target)
-  return target ? <Board target={target} /> : null
+  const scope = useContext(KeyboardScope)
+  const bottomInset = useContext(KeyboardInset)
+  const live = target && target.scope === scope ? target : null
+  // The keyboard comes up and goes down, and what is above it makes room, smoothly. It stays drawn while it goes down.
+  const [kept, setKept] = useState<KeyTarget | null>(null)
+  useEffect(() => {
+    if (live) setKept(live)
+  }, [live])
+  if (!kept) return null
+  return (
+    <SmoothHeight ms={300} open={!!live} fromZero to={boardHeight(bottomInset)} onClosed={() => setKept(null)}>
+      <Board target={kept} />
+    </SmoothHeight>
+  )
 }
 
 type Page = 'letters' | 'numbers' | 'symbols'
@@ -49,7 +78,7 @@ function Board({ target }: { target: KeyTarget }) {
   const w = useWords()
   const look = useColorScheme() === 'dark' ? DARK : LIGHT
   const { width } = useWindowDimensions()
-  const inset = useSafeAreaInsets()
+  const bottomInset = useContext(KeyboardInset)
   const [page, setPage] = useState<Page>('letters')
   const [shift, setShift] = useState<Shift>('off')
   const lastShift = useRef(0)
@@ -84,7 +113,7 @@ function Board({ target }: { target: KeyTarget }) {
   const first = page === 'letters' ? LETTERS : page === 'numbers' ? NUMBERS : SYMBOLS
 
   return (
-    <View style={{ backgroundColor: look.bg, paddingTop: 8, paddingBottom: 8 + inset.bottom, paddingHorizontal: PAD, gap: ROW_GAP }}>
+    <View style={{ backgroundColor: look.bg, paddingTop: 8, paddingBottom: 8 + bottomInset, paddingHorizontal: PAD, gap: ROW_GAP }}>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: GAP }}>{keys(first[0], key)}</View>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: GAP }}>{keys(first[1], key)}</View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -226,6 +255,7 @@ function Back({ look, width, say, target }: { look: Look; width: number; say: st
  * reports can come after the next key; for a moment after an edit of ours they are therefore not believed.
  */
 export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, onFocus, onBlur, maxLength, secureTextEntry, accepts, ...rest }: TextInputProps & { accepts?: (char: string) => boolean }) {
+  const scope = useContext(KeyboardScope)
   const pos = useRef({ start: value.length, end: value.length })
   const quietUntil = useRef(0)
   const [sel, setSel] = useState(pos.current)
@@ -246,6 +276,7 @@ export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, on
   }
 
   const [target] = useState<KeyTarget>(() => ({
+    scope,
     get secure() {
       return !!live.current.secureTextEntry
     },
