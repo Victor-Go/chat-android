@@ -6,6 +6,7 @@ const shared = path.join(root, 'chat-front', 'src') + path.sep
 const platform = (file) => ({ type: 'sourceFile', filePath: path.join(root, 'src', 'platform', file) })
 
 const SWAP = {
+  'chat/clientInfo': 'clientInfo.ts',
   'chat/image': 'image.ts',
   'chat/sound': 'sound.ts',
   'chat/voicePlayer': 'voicePlayer.ts',

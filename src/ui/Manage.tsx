@@ -8,6 +8,7 @@ import { ADMIN_LOCK_MS, lockAdmin, markAdminAction, unlockedNow, useAdminLock } 
 import { adminDeleteUser, adminSetAlias, rawApi, unlockAdmin, type Progress } from '../../chat-front/src/chat/client'
 import { formatBytes } from '../../chat-front/src/chat/format'
 import { ApiError } from '../../chat-front/src/chat/net/api'
+import { signInClient, signInDevice, signInKey, signInMore, type SignIn } from '../../chat-front/src/chat/signIns'
 import { useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { HANDLE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
@@ -16,6 +17,23 @@ import { useWords } from '../app/words'
 import type { IconName } from './icons'
 import { Avatar, Button, confirm, errorText, Field, Header, MenuRow, Name, Row, s, Sheet, SwipeBack, Tag, TitleBadge, toast } from './kit'
 import { AuditPage, AwsPage, EpochsPage, JobsPage, Pager, ReadsPage, RejectedPage, StatusPage, TestPage, when, WipeAllPage, WipeFavoritesPage, WipeMessagesPage, WritesPage, type PageProps, type Run } from './ManagePages'
+
+/** Opening a record shows the rest of it and the user agent as it was sent. */
+function SignInRow({ record }: { record: SignIn }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Row onPress={() => setOpen((v) => !v)}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.rowText}>{record.ip}</Text>
+        <Text style={s.hint}>{when(record.at)}</Text>
+        <Text style={s.hint}>{signInDevice(record)}</Text>
+        <Text style={s.hint}>{signInClient(record)}</Text>
+        {open ? <Text style={s.hint}>{signInMore(record)}</Text> : null}
+        {open ? <Text style={s.hint} selectable>{record.ua || '–'}</Text> : null}
+      </View>
+    </Row>
+  )
+}
 
 interface AdminUser {
   userId: string
@@ -34,7 +52,7 @@ interface AdminUser {
   contactsBlocked: boolean
   canCall: boolean
   canConference: boolean
-  ips: { ip: string; at: number }[]
+  ips: SignIn[]
   actions?: Record<'resetFailures' | 'logout' | 'suspend' | 'contactsBlocked' | 'canCall' | 'canConference' | 'alias' | 'delete', boolean>
 }
 
@@ -141,7 +159,11 @@ function Users({ run }: PageProps) {
             <Text style={s.hint}>{a.manage.state}: {user.duressLocked ? a.manage.duressTag : user.suspended ? a.manage.suspendedState : a.manage.activeState}</Text>
             {user.messageCount !== undefined ? <Text style={s.hint}>{a.manage.messageCountMonth}: {a.usageValue(user.messageCount, user.messageLimit ?? null)}</Text> : null}
             <Text style={s.hint}>{a.manage.fileBytesMonth}: {formatBytes(user.fileBytes ?? 0)}</Text>
-            {user.ips.map((i) => <Text key={i.ip} style={s.hint}>{i.ip} · {when(i.at)}</Text>)}
+            <Text style={s.hint}>{a.manage.ips}</Text>
+            <View style={s.group}>
+              {user.ips.length === 0 ? <Text style={s.hint}>–</Text> : null}
+              {user.ips.map((i) => <SignInRow key={`${user.userId}\n${signInKey(i)}`} record={i} />)}
+            </View>
             {user.duressLocked ? <Text style={s.error}>{a.manage.duressNote}</Text> : null}
             {user.actions?.contactsBlocked ? <Toggle label={a.manage.contactsBlocked} value={user.contactsBlocked} onChange={(v) => post('contacts-blocked', { blocked: v })} /> : null}
             {user.actions?.canCall ? <Toggle label={a.manage.canCall} value={user.canCall} onChange={(v) => post('can-call', { allowed: v })} /> : null}

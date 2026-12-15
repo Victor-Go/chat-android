@@ -12,6 +12,7 @@ import { solveInWorkers } from '../../chat-front/src/chat/workers/client'
 import type { Challenge } from '../../chat-front/src/chat/workers/solve'
 import { importAesKey, open, seal } from '../../chat-front/src/lib/crypto/aead'
 import { fromB64, toB64, utf8 } from '../platform/bytes'
+import { clientInfo } from '../platform/clientInfo'
 import { Alerts, Keys } from '../native'
 import { server } from './server'
 
@@ -160,7 +161,7 @@ export async function unlock(code: string | null): Promise<UnlockResult> {
       } catch {
         return { kind: 'password' }
       }
-      const answer = await api.request<Answer>('POST', '/auth/device/unlock', { deviceId: reg.deviceId, attemptId, verifier, pow, signature }, { keepSession: true })
+      const answer = await api.request<Answer>('POST', '/auth/device/unlock', { deviceId: reg.deviceId, attemptId, verifier, pow, signature, client: clientInfo() }, { keepSession: true })
       pending = null
       if (answer.k === 'wiped') {
         await forget()
