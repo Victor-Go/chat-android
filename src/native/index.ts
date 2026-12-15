@@ -31,6 +31,11 @@ export const Keys = NativeModules.ChatKeys as {
   writeState(json: string): Promise<null>
   readList(): Promise<string | null>
   writeList(json: string): Promise<null>
+  /** A tag for something remembered about an account without keeping the account (a Keystore key of its own). */
+  hint(data: string): Promise<string>
+  readHints(): Promise<string | null>
+  writeHints(json: string): Promise<null>
+  forgetHints(): Promise<null>
   wipe(): Promise<null>
 }
 
@@ -42,6 +47,12 @@ export const Shell = NativeModules.ChatShell as {
   elapsed(): number
   background(): void
   version(): string
+  /** The keyboard in use: its package, and whether it came with the phone. Null when it can not be told. */
+  inputMethod(): Promise<{ id: string; system: boolean } | null>
+  /** Asks the keyboard of the focused field not to learn from what is typed. */
+  privateInput(): void
+  /** Puts the phone's own keyboard away. */
+  hideKeyboard(): void
 }
 
 /** Alerts while the app is locked (AlertService). */
@@ -69,6 +80,24 @@ export const Media = NativeModules.ChatMedia as {
 export const Browser = NativeModules.ChatBrowser as {
   open(url: string, barColor: string, textColor: string, closeLabel: string): void
   close(): void
+}
+
+/** The clicks of the app's own keyboard (KeySoundModule.kt): heard only while the phone's touch sounds are on. */
+export const KeySound = NativeModules.ChatKeySound as {
+  prepare(): void
+  play(kind: 'key' | 'delete' | 'modifier'): void
+}
+
+/** Updates of the app itself (UpdateModule.kt). */
+export const Update = NativeModules.ChatUpdate as {
+  /** The newest published version, or null. */
+  latest(): Promise<{ version: string; url: string; size: number; sha256: string | null } | null>
+  /** Whether a good package of that version is already on the phone. */
+  ready(version: string): Promise<boolean>
+  /** Starts the download; "chatUpdateProgress" and "chatUpdateDone" follow. */
+  download(url: string, size: number, sha256: string | null, version: string): Promise<boolean>
+  cancel(): void
+  install(version: string): Promise<'permission' | 'missing' | 'started' | 'failed'>
 }
 
 export const onNative = <T>(event: string, run: (data: T) => void): (() => void) => {

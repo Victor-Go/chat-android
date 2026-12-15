@@ -5,13 +5,14 @@ import { Cancelled, cancelWorkNow, login, register, type Progress } from '../../
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
 import { useHealth, useLang } from '../../chat-front/src/chat/useChat'
-import { checkHandle, checkPassword, HANDLE_MAX, INVITE_MAX, normalizePassword, PASSWORD_MAX, sanitizeHandleInput, sanitizeInvite } from '../../chat-front/src/chat/validation'
+import { badPasswordChars, checkHandle, checkPassword, HANDLE_MAX, INVITE_MAX, normalizePassword, PASSWORD_MAX, sanitizeHandleInput, sanitizeInvite } from '../../chat-front/src/chat/validation'
 import { forget } from '../app/device'
 import { signedIn, useApp } from '../app/lock'
 import { lookAgain, server } from '../app/server'
 import { useWords } from '../app/words'
 import { Addresses } from './Addresses'
 import { Button, C, errorText, Field, s } from './kit'
+import { SecureKeyboardHost } from './SecureKeyboard'
 
 export function SignIn() {
   const { m, a, toggle } = useLang()
@@ -83,7 +84,8 @@ export function SignIn() {
             }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled">
+    <View style={s.screen}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={[s.title, { fontSize: 28 }]}>{m.appTitle}</Text>
         <Button title={m.langSwitch} kind="plain" onPress={() => { toggle(); setError(null) }} />
@@ -98,9 +100,9 @@ export function SignIn() {
           <Button key={t} title={t === 'in' ? m.signIn : m.signUp} kind={tab === t ? undefined : 'plain'} style={s.segment} onPress={() => { setTab(t); setError(null) }} />
         ))}
       </View>
-      <Field label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />
+      <Field keyboard label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />
       {tab === 'up' ? <Text style={[s.hint, problem && { color: C.danger }]}>{problem && problem !== 'empty' ? m.handleProblem[problem] : m.handleHint}</Text> : null}
-      <Field label={m.password} value={password} maxLength={PASSWORD_MAX} onChangeText={setPassword} secureTextEntry={!shown} editable={!busy} />
+      <Field keyboard label={m.password} value={password} maxLength={PASSWORD_MAX} onChangeText={setPassword} onSubmitEditing={tab === 'in' ? () => void submit() : undefined} secureTextEntry={!shown} editable={!busy} />
       <Button title={shown ? m.hide : m.show} kind="plain" onPress={() => setShown(!shown)} />
       {tab === 'up' ? (
         <>
@@ -109,8 +111,9 @@ export function SignIn() {
               <Text key={k} style={[s.hint, !failing.has(k) && { color: C.ok }]}>{failing.has(k) ? '○' : '✓'} {m.rule[k]}</Text>
             ))}
           </View>
-          <Field label={m.passwordRepeat} value={repeat} onChangeText={setRepeat} secureTextEntry={!shown} editable={!busy} />
-          <Field label={m.inviteCode} value={invite} maxLength={INVITE_MAX} onChangeText={(t) => setInvite(sanitizeInvite(t))} editable={!busy} />
+          {failing.has('chars') ? <Text style={[s.hint, { color: C.danger }]}>{m.badChars(badPasswordChars(password).join(' '))}</Text> : null}
+          <Field keyboard label={m.passwordRepeat} value={repeat} onChangeText={setRepeat} secureTextEntry={!shown} editable={!busy} />
+          <Field keyboard label={m.inviteCode} value={invite} maxLength={INVITE_MAX} onChangeText={(t) => setInvite(sanitizeInvite(t))} editable={!busy} />
           <Text style={s.hint}>{m.inviteHint}</Text>
           <Text style={[s.hint, { color: C.danger }]}>{m.noRecovery}</Text>
         </>
@@ -128,7 +131,14 @@ export function SignIn() {
           <Button title={m.cancel} kind="plain" onPress={cancelWorkNow} />
         </>
       ) : null}
-      {busy ? null : <Addresses />}
     </ScrollView>
+    {/* At the foot of the screen, out of the way of the form. */}
+    {busy ? null : (
+      <View style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
+        <Addresses />
+      </View>
+    )}
+    <SecureKeyboardHost />
+    </View>
   )
 }

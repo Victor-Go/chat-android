@@ -18,6 +18,7 @@ import { contactLabel, nameText, useChat, type Msg } from '../../chat-front/src/
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { stopVoice, usePlayingVoice } from '../../chat-front/src/chat/voicePlayer'
 import { formatDuration } from '../../chat-front/src/chat/voice'
+import { foreignKeyboard, stopReminding } from '../app/inputHint'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
 import { Browser, Media, onNative, Shell } from '../native'
@@ -135,6 +136,8 @@ export function Conversation({ conv }: { conv: string }) {
   const playing = usePlayingVoice()
   const [text, setText] = useState(() => useChat.getState().drafts[conv] ?? '')
   const [caret, setCaret] = useState(0)
+  // The name of the keyboard in use when it is not one of the phone's own and this account has not said to stop telling.
+  const [foreign, setForeign] = useState<string | null>(null)
   const [menu, setMenu] = useState<Msg | null>(null)
   const [picked, setPicked] = useState<number[] | null>(null)
   const [info, setInfo] = useState(false)
@@ -379,12 +382,27 @@ export function Conversation({ conv }: { conv: string }) {
           <Button title={a.send} onPress={() => void finishRecording(recording)} />
         </View>
       ) : (
+        <>
+        {foreign && me ? (
+          <View style={{ padding: 10, gap: 4, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
+            <Text style={{ color: C.danger, fontSize: 13 }}>{w.imeWarn}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Button title={a.close} kind="plain" onPress={() => setForeign(null)} />
+              <Button title={w.imeNever} kind="plain" onPress={() => { void stopReminding(me.userId, foreign); setForeign(null) }} />
+            </View>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, backgroundColor: C.card }}>
           {!filesOff ? <HeaderButton title={a.imagePick} icon="image" onPress={() => void pick()} /> : null}
           {!filesOff ? (sendingVoice ? <HeaderButton title="…" onPress={() => undefined} /> : <HeaderButton title={a.voiceRecord} icon="mic" onPress={() => void startRecording()} />) : null}
           <TextInput
             value={text}
             onChangeText={typed}
+            onFocus={() => {
+              // What is typed here is a conversation: the keyboard is asked not to learn from it, and the person is told if it is not the phone's own.
+              Shell.privateInput()
+              if (me) void foreignKeyboard(me.userId).then(setForeign)
+            }}
             onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
             placeholder={a.placeholder}
             placeholderTextColor={C.dim}
@@ -395,6 +413,7 @@ export function Conversation({ conv }: { conv: string }) {
           />
           <HeaderButton title={a.send} icon="send" onPress={send} />
         </View>
+        </>
       )}
 
       <Sheet visible={!!menu} onClose={() => setMenu(null)}>

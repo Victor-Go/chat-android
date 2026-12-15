@@ -12,7 +12,9 @@ import { formatDuration } from '../../chat-front/src/chat/voice'
 import { checkHandle, checkPassword, HANDLE_MAX, NOTE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
 import { forget, remove } from '../app/device'
 import { lockNow, quietly, useApp } from '../app/lock'
+import { useUpdate } from '../app/update'
 import { useWords } from '../app/words'
+import { touchUpdate } from './updates'
 import { askToNotify, configureAlerts } from '../app/alerts'
 import { Alerts, onNative, Shell } from '../native'
 import { dateTime } from '../app/dates'
@@ -204,6 +206,7 @@ export function Me() {
   const { a } = useLang()
   const w = useWords()
   const { me, usage, favorites } = useChat()
+  const update = useUpdate()
   const [page, setPage] = useState<'' | 'favorites' | 'settings'>('')
   useEffect(() => {
     void refreshUsage().catch(() => {})
@@ -220,6 +223,17 @@ export function Me() {
     <View style={s.screen}>
       <Header title={a.tabMe} />
       <ScrollView contentContainerStyle={s.body}>
+        {/* Nothing here while there is no newer version. */}
+        {update.phase === 'none' ? null : (
+          <View style={s.group}>
+            <MenuRow
+              icon="cloud"
+              color="#34c759"
+              title={update.phase === 'ready' ? w.updateReady(update.version) : update.phase === 'downloading' ? w.updateDownloading(update.version, update.total > 0 ? Math.min(100, Math.floor((update.done / update.total) * 100)) : 0) : w.updateAvailable(update.version)}
+              onPress={() => void touchUpdate(update.phase as 'available' | 'downloading' | 'ready', update.version)}
+            />
+          </View>
+        )}
         <View style={[s.group, { alignItems: 'center', padding: 16, gap: 6 }]}>
           <Avatar userId={me.userId} size={76} role={me.role} />
           <Name text={`@${me.handle}${me.alias ? ` (${me.alias})` : ''}`} center />

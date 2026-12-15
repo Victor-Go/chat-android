@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
 import { Icon, type IconName } from './icons'
+import { OwnKeyboardInput, useKeyboard } from './SecureKeyboard'
 import { C, themed } from './theme'
 import { touched } from '../app/lock'
 import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
@@ -67,12 +68,16 @@ export function Button({ title, onPress, kind, disabled, busy, style }: { title:
   )
 }
 
-/** A text field. Nothing typed here is offered to autofill, the keyboard's memory or a password manager. */
-export function Field({ label, style, onChangeText, ...props }: TextInputProps & { label?: string }) {
+/**
+ * A text field. Nothing typed here is offered to autofill, the keyboard's memory or a password manager. With `keyboard` it is typed on
+ * the app's own keyboard (SecureKeyboardHost, which the screen must show) and the phone's keyboard never opens for it.
+ */
+export function Field({ label, style, onChangeText, keyboard, ...props }: TextInputProps & { label?: string; keyboard?: boolean }) {
+  const Input = keyboard ? OwnKeyboardInput : TextInput
   return (
     <View>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput
+      <Input
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
@@ -80,6 +85,11 @@ export function Field({ label, style, onChangeText, ...props }: TextInputProps &
         spellCheck={false}
         placeholderTextColor={C.dim}
         {...props}
+        onFocus={(e) => {
+          // A field that opens the phone's own keyboard takes the app's away.
+          if (!keyboard) useKeyboard.setState({ target: null })
+          props.onFocus?.(e)
+        }}
         // Typing is use: the on-screen keyboard's touches never reach the app's views.
         onChangeText={(t) => {
           touched()

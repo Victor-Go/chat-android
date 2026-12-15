@@ -8,7 +8,7 @@ import com.facebook.react.uimanager.ViewManager
 class ChatPackage : ReactPackage {
   @Deprecated("Deprecated in Java")
   override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
-      listOf(OpaqueModule(context), AudioModule(context), KeysModule(context), ShellModule(context), MediaModule(context), AlertsModule(context), BrowserModule(context))
+      listOf(OpaqueModule(context), AudioModule(context), KeysModule(context), ShellModule(context), MediaModule(context), AlertsModule(context), BrowserModule(context), UpdateModule(context), KeySoundModule(context))
 
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
 }
