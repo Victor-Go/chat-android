@@ -131,8 +131,13 @@ export function SignIn() {
           <Button title={m.cancel} kind="plain" onPress={cancelWorkNow} />
         </>
       ) : null}
-      {busy ? null : <Addresses />}
     </ScrollView>
+    {/* At the foot of the screen, out of the way of the form. */}
+    {busy ? null : (
+      <View style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
+        <Addresses />
+      </View>
+    )}
     <SecureKeyboardHost />
     </View>
   )

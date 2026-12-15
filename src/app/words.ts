@@ -2,8 +2,8 @@
 import { useLangStore } from '../../chat-front/src/chat/lang'
 
 const zh = {
-  addressOpen: '手动输入地址',
-  addressLabel: '地址字符串',
+  addressOpen: '输入服务器地址串',
+  addressLabel: '服务器地址串',
   addressPaste: '粘贴',
   addressUse: '使用',
   addressOk: '地址已更新。',
@@ -98,8 +98,8 @@ const zh = {
 }
 
 const en: typeof zh = {
-  addressOpen: 'Enter an address by hand',
-  addressLabel: 'Address string',
+  addressOpen: 'Enter server address string',
+  addressLabel: 'Server address string',
   addressPaste: 'Paste',
   addressUse: 'Use it',
   addressOk: 'The addresses are updated.',

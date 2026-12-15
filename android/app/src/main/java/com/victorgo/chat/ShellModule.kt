@@ -156,6 +156,16 @@ class ShellModule(private val context: ReactApplicationContext) : ReactContextBa
     }
   }
 
+  /** Puts the phone's own keyboard away (the app's own keyboard is not one). */
+  @ReactMethod
+  fun hideKeyboard() {
+    val activity = context.currentActivity ?: return
+    activity.runOnUiThread {
+      val view = activity.currentFocus ?: activity.window.decorView
+      (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
+    }
+  }
+
   @ReactMethod
   fun background() {
     context.currentActivity?.moveTaskToBack(true)

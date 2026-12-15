@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
 import { Icon, type IconName } from './icons'
-import { OwnKeyboardInput } from './SecureKeyboard'
+import { OwnKeyboardInput, useKeyboard } from './SecureKeyboard'
 import { C, themed } from './theme'
 import { touched } from '../app/lock'
 import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
@@ -85,6 +85,11 @@ export function Field({ label, style, onChangeText, keyboard, ...props }: TextIn
         spellCheck={false}
         placeholderTextColor={C.dim}
         {...props}
+        onFocus={(e) => {
+          // A field that opens the phone's own keyboard takes the app's away.
+          if (!keyboard) useKeyboard.setState({ target: null })
+          props.onFocus?.(e)
+        }}
         // Typing is use: the on-screen keyboard's touches never reach the app's views.
         onChangeText={(t) => {
           touched()

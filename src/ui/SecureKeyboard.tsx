@@ -8,6 +8,7 @@ import { Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 import { useWords } from '../app/words'
+import { Shell } from '../native'
 import { LETTERS, NUMBERS, SYMBOLS } from './keyboardLayout'
 
 /** What the keyboard on screen types into. */
@@ -185,21 +186,29 @@ function Back({ look, width, say, target }: { look: Look; width: number; say: st
 }
 
 /**
- * A text field that is typed on with the keyboard above and never opens the phone's own. The cursor and the selection are kept here,
- * so that a key writes where the cursor is.
+ * A text field that is typed on with the keyboard above and never opens the phone's own. The cursor is kept here (`pos`), so that a key
+ * writes where the cursor is. The field answers each change of its text with a report of where it thinks the cursor is, and those
+ * reports can come after the next key; for a moment after an edit of ours they are therefore not believed.
  */
 export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, onFocus, onBlur, maxLength, secureTextEntry, ...rest }: TextInputProps) {
-  const [sel, setSel] = useState({ start: value.length, end: value.length })
-  const live = useRef({ value, sel, onChangeText, onSubmitEditing, maxLength, secureTextEntry })
-  live.current = { value, sel, onChangeText, onSubmitEditing, maxLength, secureTextEntry }
-  const caret = useRef(0)
+  const pos = useRef({ start: value.length, end: value.length })
+  const quietUntil = useRef(0)
+  const [sel, setSel] = useState(pos.current)
+  const live = useRef({ value, onChangeText, onSubmitEditing, maxLength, secureTextEntry })
+  live.current = { value, onChangeText, onSubmitEditing, maxLength, secureTextEntry }
 
-  // Where the cursor goes once the parent has taken the new text (it may have changed it, or refused it).
-  const settle = () =>
-    setTimeout(() => {
-      const c = Math.min(caret.current, live.current.value.length)
-      setSel({ start: c, end: c })
-    }, 0)
+  const move = (caret: number) => {
+    pos.current = { start: caret, end: caret }
+    quietUntil.current = Date.now() + 250
+    setSel(pos.current)
+  }
+  // Where the selection is in the text as it is now (the parent may have changed or refused what was typed).
+  const range = () => {
+    const length = live.current.value.length
+    const a = Math.min(pos.current.start, length)
+    const b = Math.min(pos.current.end, length)
+    return { from: Math.min(a, b), to: Math.max(a, b) }
+  }
 
   const [target] = useState<KeyTarget>(() => ({
     get secure() {
@@ -209,27 +218,25 @@ export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, on
       return live.current.onSubmitEditing ? () => live.current.onSubmitEditing?.(undefined as never) : undefined
     },
     type(text) {
-      const { value: v, sel: s, maxLength: max } = live.current
-      const from = Math.min(s.start, s.end)
-      const next = v.slice(0, from) + text + v.slice(Math.max(s.start, s.end))
+      const { from, to } = range()
+      const v = live.current.value
+      const next = v.slice(0, from) + text + v.slice(to)
+      const max = live.current.maxLength
       if (max && Array.from(next).length > max) return
-      caret.current = from + text.length
       live.current.onChangeText?.(next)
-      settle()
+      move(from + text.length)
     },
     back() {
-      const { value: v, sel: s } = live.current
-      const from = Math.min(s.start, s.end)
-      const to = Math.max(s.start, s.end)
+      const { from, to } = range()
+      const v = live.current.value
       let start = from
       if (from === to) {
         if (from === 0) return
         // A pasted emoji is two UTF-16 units.
         start = from - (from >= 2 && /[\udc00-\udfff]/.test(v[from - 1]) ? 2 : 1)
       }
-      caret.current = start
       live.current.onChangeText?.(v.slice(0, start) + v.slice(to))
-      settle()
+      move(start)
     },
   }))
 
@@ -243,12 +250,18 @@ export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, on
       value={value}
       secureTextEntry={secureTextEntry}
       maxLength={maxLength}
-      selection={sel}
-      onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
+      selection={{ start: Math.min(sel.start, value.length), end: Math.min(sel.end, value.length) }}
+      onSelectionChange={(e) => {
+        if (Date.now() < quietUntil.current) return
+        pos.current = e.nativeEvent.selection
+        setSel(e.nativeEvent.selection)
+      }}
       showSoftInputOnFocus={false}
       onChangeText={onChangeText}
       onFocus={(e) => {
         useKeyboard.setState({ target })
+        // The phone's own keyboard, left open by the field before this one, goes.
+        Shell.hideKeyboard()
         onFocus?.(e)
       }}
       onBlur={(e) => {

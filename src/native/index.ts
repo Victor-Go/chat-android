@@ -51,6 +51,8 @@ export const Shell = NativeModules.ChatShell as {
   inputMethod(): Promise<{ id: string; system: boolean } | null>
   /** Asks the keyboard of the focused field not to learn from what is typed. */
   privateInput(): void
+  /** Puts the phone's own keyboard away. */
+  hideKeyboard(): void
 }
 
 /** Alerts while the app is locked (AlertService). */
