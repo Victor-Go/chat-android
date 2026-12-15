@@ -72,8 +72,8 @@ export function Button({ title, onPress, kind, disabled, busy, style }: { title:
  * A text field. Nothing typed here is offered to autofill, the keyboard's memory or a password manager. With `keyboard` it is typed on
  * the app's own keyboard (SecureKeyboardHost, which the screen must show) and the phone's keyboard never opens for it.
  */
-export function Field({ label, style, onChangeText, keyboard, ...props }: TextInputProps & { label?: string; keyboard?: boolean }) {
-  const Input = keyboard ? OwnKeyboardInput : TextInput
+export function Field({ label, style, onChangeText, keyboard, accepts, ...props }: TextInputProps & { label?: string; keyboard?: boolean; accepts?: (char: string) => boolean }) {
+  const Input = (keyboard ? OwnKeyboardInput : TextInput) as typeof OwnKeyboardInput
   return (
     <View>
       {label ? <Text style={s.label}>{label}</Text> : null}
@@ -85,6 +85,8 @@ export function Field({ label, style, onChangeText, keyboard, ...props }: TextIn
         spellCheck={false}
         placeholderTextColor={C.dim}
         {...props}
+        // The keys of the app's keyboard that this field would drop are dimmed.
+        accepts={keyboard ? accepts : undefined}
         onFocus={(e) => {
           // A field that opens the phone's own keyboard takes the app's away.
           if (!keyboard) useKeyboard.setState({ target: null })

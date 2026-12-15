@@ -16,6 +16,8 @@ import { LETTERS, NUMBERS, SYMBOLS } from './keyboardLayout'
 export type KeyTarget = {
   /** A secret field: a screen reader must not say which key was pressed. */
   secure: boolean
+  /** Whether the field takes this character: a key it would drop is shown dimmed and does nothing. */
+  accepts(char: string): boolean
   /** The field has something to do on "go" (sign in); without it the key only puts the keyboard away. */
   submit?: () => void
   type(text: string): void
@@ -77,7 +79,8 @@ function Board({ target }: { target: KeyTarget }) {
     lastShift.current = now
   }
 
-  const keys = (chars: string, size: number) => Array.from(chars).map((c) => <Key key={c} look={look} text={label(c)} say={say(c)} width={size} pop sound="key" onDown={() => type(c)} />)
+  const keys = (chars: string, size: number) =>
+    Array.from(chars).map((c) => <Key key={c} look={look} text={label(c)} say={say(c)} width={size} pop sound="key" off={!target.accepts(label(c))} onDown={() => type(c)} />)
   const first = page === 'letters' ? LETTERS : page === 'numbers' ? NUMBERS : SYMBOLS
 
   return (
@@ -95,7 +98,7 @@ function Board({ target }: { target: KeyTarget }) {
       </View>
       <View style={{ flexDirection: 'row', gap: GAP }}>
         <Key look={look} special text={page === 'letters' ? '123' : 'ABC'} say={page === 'letters' ? w.kbNumbers : w.kbLetters} width={key * 2.3} sound="modifier" onPress={() => setPage(page === 'letters' ? 'numbers' : 'letters')} />
-        <Key look={look} text={w.kbSpace} say={w.kbSpace} fill small sound="modifier" onDown={() => target.type(' ')} />
+        <Key look={look} text={w.kbSpace} say={w.kbSpace} fill small sound="modifier" off={!target.accepts(' ')} onDown={() => target.type(' ')} />
         <Key
           look={look}
           special={!target.submit}
@@ -142,6 +145,8 @@ type KeyProps = {
   active?: boolean
   small?: boolean
   pop?: boolean
+  /** The field does not take what the key writes: dimmed, and nothing happens. */
+  off?: boolean
   /** The click it makes as it is touched. */
   sound?: 'key' | 'modifier'
   /** The key writes as it is touched, as keyboards do. */
@@ -149,13 +154,15 @@ type KeyProps = {
   onPress?: () => void
 }
 
-function Key({ look, text, icon, say, width, fill, special, accent, active, small, pop, sound, onDown, onPress }: KeyProps) {
+function Key({ look, text, icon, say, width, fill, special, accent, active, small, pop, off, sound, onDown, onPress }: KeyProps) {
   const [down, setDown] = useState(false)
   const bg = accent ? ACCENT : active ? look.letter : special ? look.special : look.letter
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={say}
+      accessibilityState={{ disabled: !!off }}
+      disabled={off}
       onPressIn={() => {
         setDown(true)
         if (sound) KeySound.play(sound)
@@ -163,7 +170,7 @@ function Key({ look, text, icon, say, width, fill, special, accent, active, smal
       }}
       onPressOut={() => setDown(false)}
       onPress={onPress}
-      style={{ width, flex: fill ? 1 : undefined, height: KEY_HEIGHT, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: down && !pop ? look.pressed : bg, borderBottomWidth: 1, borderColor: look.shadow }}
+      style={{ width, flex: fill ? 1 : undefined, height: KEY_HEIGHT, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: down && !pop ? look.pressed : bg, borderBottomWidth: 1, borderColor: look.shadow, opacity: off ? 0.3 : 1 }}
     >
       {icon ?? <Text style={{ color: accent ? '#ffffff' : look.text, fontSize: small ? 16 : special ? 18 : 22, includeFontPadding: false }}>{text}</Text>}
       {pop && down ? (
@@ -218,12 +225,12 @@ function Back({ look, width, say, target }: { look: Look; width: number; say: st
  * writes where the cursor is. The field answers each change of its text with a report of where it thinks the cursor is, and those
  * reports can come after the next key; for a moment after an edit of ours they are therefore not believed.
  */
-export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, onFocus, onBlur, maxLength, secureTextEntry, ...rest }: TextInputProps) {
+export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, onFocus, onBlur, maxLength, secureTextEntry, accepts, ...rest }: TextInputProps & { accepts?: (char: string) => boolean }) {
   const pos = useRef({ start: value.length, end: value.length })
   const quietUntil = useRef(0)
   const [sel, setSel] = useState(pos.current)
-  const live = useRef({ value, onChangeText, onSubmitEditing, maxLength, secureTextEntry })
-  live.current = { value, onChangeText, onSubmitEditing, maxLength, secureTextEntry }
+  const live = useRef({ value, onChangeText, onSubmitEditing, maxLength, secureTextEntry, accepts })
+  live.current = { value, onChangeText, onSubmitEditing, maxLength, secureTextEntry, accepts }
 
   const move = (caret: number) => {
     pos.current = { start: caret, end: caret }
@@ -245,7 +252,11 @@ export function OwnKeyboardInput({ value = '', onChangeText, onSubmitEditing, on
     get submit() {
       return live.current.onSubmitEditing ? () => live.current.onSubmitEditing?.(undefined as never) : undefined
     },
+    accepts(char) {
+      return live.current.accepts?.(char) ?? true
+    },
     type(text) {
+      if (!(live.current.accepts?.(text) ?? true)) return
       const { from, to } = range()
       const v = live.current.value
       const next = v.slice(0, from) + text + v.slice(to)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isPasswordChar, PASSWORD_SYMBOLS } from '../chat-front/src/chat/validation.ts'
+import { badPasswordChars, isPasswordChar, normalizePassword, PASSWORD_SYMBOLS, sanitizeHandleInput, sanitizeInvite } from '../chat-front/src/chat/validation.ts'
 import { LETTERS, NUMBERS, SYMBOLS } from '../src/ui/keyboardLayout.ts'
 
 const pages = [...LETTERS, ...NUMBERS, ...SYMBOLS].flatMap((row) => Array.from(row))
@@ -20,4 +20,18 @@ test('the symbol pages are those of the iOS English keyboard', () => {
   assert.deepEqual(LETTERS.map((r) => r.length), [10, 9, 7])
   assert.deepEqual(NUMBERS.map((r) => r.length), [10, 10, 5])
   assert.deepEqual(SYMBOLS.map((r) => r.length), [10, 10, 5])
+})
+
+test('a key writes the same character into the password as it shows, and the password rule takes it', () => {
+  for (const c of [...pages, ...pages.map((x) => x.toUpperCase())]) {
+    assert.equal(normalizePassword(c), c, `${c} is changed by the normalisation`)
+    assert.equal(badPasswordChars(c).length, 0, `${c} is refused in a password`)
+  }
+  assert.equal(normalizePassword(' '), ' ')
+})
+
+test('the handle and the invite code take letters, digits, _ and - only: the other keys are dimmed there', () => {
+  const taken = (field: (text: string) => string) => pages.filter((c) => field(c) === c)
+  assert.deepEqual(new Set(taken(sanitizeHandleInput)), new Set([...pages.filter((c) => /^[A-Za-z0-9_-]$/.test(c))]))
+  assert.deepEqual(new Set(taken(sanitizeInvite)), new Set([...pages.filter((c) => /^[A-Za-z0-9_-]$/.test(c))]))
 })
