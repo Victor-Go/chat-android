@@ -23,8 +23,8 @@ export type KeyTarget = {
 
 export const useKeyboard = create<{ target: KeyTarget | null }>(() => ({ target: null }))
 
-const LIGHT = { bg: '#d2d5db', letter: '#ffffff', special: '#abb0bc', pressed: '#b7bcc7', text: '#000000', shadow: '#898a8d', pop: '#ffffff' }
-const DARK = { bg: '#1c1c1e', letter: '#4a4a4c', special: '#333335', pressed: '#636366', text: '#ffffff', shadow: '#000000', pop: '#636366' }
+const LIGHT = { bg: '#d2d5db', letter: '#ffffff', special: '#abb0bc', pressed: '#b7bcc7', text: '#000000', shadow: '#898a8d', pop: '#ffffff', popEdge: '#6c6c70' }
+const DARK = { bg: '#1c1c1e', letter: '#4a4a4c', special: '#333335', pressed: '#636366', text: '#ffffff', shadow: '#000000', pop: '#6a6a6d', popEdge: '#a8a8ad' }
 type Look = typeof LIGHT
 const ACCENT = '#0a7aff'
 
@@ -142,7 +142,8 @@ function Key({ look, text, say, width, fill, special, accent, active, small, pop
     >
       <Text style={{ color: accent ? '#ffffff' : look.text, fontSize: small ? 16 : special ? 18 : 22, includeFontPadding: false }}>{text}</Text>
       {pop && down ? (
-        <View style={{ position: 'absolute', bottom: KEY_HEIGHT - 6, minWidth: (width ?? 32) + 24, height: 56, borderRadius: 8, backgroundColor: look.pop, alignItems: 'center', justifyContent: 'center', elevation: 8, borderBottomWidth: 1, borderColor: look.shadow }}>
+        // Above the key, not on it, with an edge and a deep shadow, so that it is not taken for a key of the row.
+        <View style={{ position: 'absolute', bottom: KEY_HEIGHT + 4, minWidth: (width ?? 32) + 28, height: 60, borderRadius: 10, backgroundColor: look.pop, alignItems: 'center', justifyContent: 'center', elevation: 24, shadowColor: '#000000', borderWidth: 1.5, borderColor: look.popEdge }}>
           <Text style={{ color: look.text, fontSize: 32, includeFontPadding: false }}>{text}</Text>
         </View>
       ) : null}
