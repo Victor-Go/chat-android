@@ -82,6 +82,12 @@ export const Browser = NativeModules.ChatBrowser as {
   close(): void
 }
 
+/** The clicks of the app's own keyboard (KeySoundModule.kt): heard only while the phone's touch sounds are on. */
+export const KeySound = NativeModules.ChatKeySound as {
+  prepare(): void
+  play(kind: 'key' | 'delete' | 'modifier'): void
+}
+
 /** Updates of the app itself (UpdateModule.kt). */
 export const Update = NativeModules.ChatUpdate as {
   /** The newest published version, or null. */

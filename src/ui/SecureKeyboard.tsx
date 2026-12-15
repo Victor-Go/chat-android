@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path, Rect } from 'react-native-svg'
 import { create } from 'zustand'
 import { useWords } from '../app/words'
-import { Shell } from '../native'
+import { KeySound, Shell } from '../native'
 import { LETTERS, NUMBERS, SYMBOLS } from './keyboardLayout'
 
 /** What the keyboard on screen types into. */
@@ -51,6 +51,7 @@ function Board({ target }: { target: KeyTarget }) {
   const [page, setPage] = useState<Page>('letters')
   const [shift, setShift] = useState<Shift>('off')
   const lastShift = useRef(0)
+  useEffect(() => KeySound.prepare(), [])
   // Each field starts on the letters, as on the phone's own keyboard.
   useEffect(() => {
     setPage('letters')
@@ -76,7 +77,7 @@ function Board({ target }: { target: KeyTarget }) {
     lastShift.current = now
   }
 
-  const keys = (chars: string, size: number) => Array.from(chars).map((c) => <Key key={c} look={look} text={label(c)} say={say(c)} width={size} pop onDown={() => type(c)} />)
+  const keys = (chars: string, size: number) => Array.from(chars).map((c) => <Key key={c} look={look} text={label(c)} say={say(c)} width={size} pop sound="key" onDown={() => type(c)} />)
   const first = page === 'letters' ? LETTERS : page === 'numbers' ? NUMBERS : SYMBOLS
 
   return (
@@ -85,16 +86,16 @@ function Board({ target }: { target: KeyTarget }) {
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: GAP }}>{keys(first[1], key)}</View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         {page === 'letters' ? (
-          <Key look={look} special text="" icon={<ShiftIcon state={shift} color={look.text} />} say={w.kbShift} width={special} active={shift !== 'off'} onPress={onShift} />
+          <Key look={look} special text="" icon={<ShiftIcon state={shift} color={look.text} />} say={w.kbShift} width={special} active={shift !== 'off'} sound="modifier" onPress={onShift} />
         ) : (
-          <Key look={look} special text={page === 'numbers' ? '#+=' : '123'} say={page === 'numbers' ? w.kbSymbols : w.kbNumbers} width={special} onPress={() => setPage(page === 'numbers' ? 'symbols' : 'numbers')} />
+          <Key look={look} special text={page === 'numbers' ? '#+=' : '123'} say={page === 'numbers' ? w.kbSymbols : w.kbNumbers} width={special} sound="modifier" onPress={() => setPage(page === 'numbers' ? 'symbols' : 'numbers')} />
         )}
         <View style={{ flexDirection: 'row', gap: GAP }}>{keys(first[2], page === 'letters' ? key : wide)}</View>
         <Back look={look} width={special} say={w.kbDelete} target={target} />
       </View>
       <View style={{ flexDirection: 'row', gap: GAP }}>
-        <Key look={look} special text={page === 'letters' ? '123' : 'ABC'} say={page === 'letters' ? w.kbNumbers : w.kbLetters} width={key * 2.3} onPress={() => setPage(page === 'letters' ? 'numbers' : 'letters')} />
-        <Key look={look} text={w.kbSpace} say={w.kbSpace} fill small onDown={() => target.type(' ')} />
+        <Key look={look} special text={page === 'letters' ? '123' : 'ABC'} say={page === 'letters' ? w.kbNumbers : w.kbLetters} width={key * 2.3} sound="modifier" onPress={() => setPage(page === 'letters' ? 'numbers' : 'letters')} />
+        <Key look={look} text={w.kbSpace} say={w.kbSpace} fill small sound="modifier" onDown={() => target.type(' ')} />
         <Key
           look={look}
           special={!target.submit}
@@ -103,6 +104,7 @@ function Board({ target }: { target: KeyTarget }) {
           say={target.submit ? w.kbGo : w.kbDone}
           width={key * 2.3}
           small
+          sound="modifier"
           onPress={() => (target.submit ? target.submit() : TextInput.State.blurTextInput(TextInput.State.currentlyFocusedInput()))}
         />
       </View>
@@ -140,12 +142,14 @@ type KeyProps = {
   active?: boolean
   small?: boolean
   pop?: boolean
+  /** The click it makes as it is touched. */
+  sound?: 'key' | 'modifier'
   /** The key writes as it is touched, as keyboards do. */
   onDown?: () => void
   onPress?: () => void
 }
 
-function Key({ look, text, icon, say, width, fill, special, accent, active, small, pop, onDown, onPress }: KeyProps) {
+function Key({ look, text, icon, say, width, fill, special, accent, active, small, pop, sound, onDown, onPress }: KeyProps) {
   const [down, setDown] = useState(false)
   const bg = accent ? ACCENT : active ? look.letter : special ? look.special : look.letter
   return (
@@ -154,6 +158,7 @@ function Key({ look, text, icon, say, width, fill, special, accent, active, smal
       accessibilityLabel={say}
       onPressIn={() => {
         setDown(true)
+        if (sound) KeySound.play(sound)
         onDown?.()
       }}
       onPressOut={() => setDown(false)}
@@ -180,12 +185,14 @@ function Back({ look, width, say, target }: { look: Look; width: number; say: st
   }
   useEffect(() => stop, [])
   const start = () => {
+    KeySound.play('delete')
     target.back()
     let delay = 400
     const tick = () => {
       const d = delay
       delay = 60
       timer.current = setTimeout(() => {
+        KeySound.play('delete')
         target.back()
         tick()
       }, d)
