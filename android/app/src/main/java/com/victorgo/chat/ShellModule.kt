@@ -8,9 +8,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -108,6 +114,47 @@ class ShellModule(private val context: ReactApplicationContext) : ReactContextBa
   /** The version this package was built as. */
   @ReactMethod(isBlockingSynchronousMethod = true)
   fun version(): String = BuildConfig.VERSION_NAME
+
+  /**
+   * The keyboard in use: its package, and whether it came with the phone (a system app, also one the maker has updated). A keyboard
+   * that cannot be looked up is answered as not a system one. Nothing about it is kept or sent anywhere.
+   */
+  @ReactMethod
+  fun inputMethod(promise: Promise) {
+    try {
+      val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+      if (id.isNullOrEmpty()) return promise.resolve(null)
+      val pkg = id.substringBefore('/')
+      val system =
+          try {
+            context.packageManager.getApplicationInfo(pkg, 0).flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+          } catch (e: Exception) {
+            false
+          }
+      promise.resolve(Arguments.createMap().apply {
+        putString("id", pkg)
+        putBoolean("system", system)
+      })
+    } catch (e: Exception) {
+      promise.resolve(null)
+    }
+  }
+
+  /**
+   * Asks the keyboard of the focused text field not to learn from what is typed (IME_FLAG_NO_PERSONALIZED_LEARNING). It is a request:
+   * a keyboard that ignores it can not be made to obey. The field is told once, then the keyboard reads its flags again.
+   */
+  @ReactMethod
+  fun privateInput() {
+    val activity = context.currentActivity ?: return
+    activity.runOnUiThread {
+      val view = activity.currentFocus as? EditText ?: return@runOnUiThread
+      val wanted = view.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+      if (wanted == view.imeOptions) return@runOnUiThread
+      view.imeOptions = wanted
+      (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(view)
+    }
+  }
 
   @ReactMethod
   fun background() {

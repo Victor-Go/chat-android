@@ -24,5 +24,9 @@ cd android && ./gradlew assembleDebug
 A release build is signed with the key named by `CHAT_KEYSTORE`, `CHAT_KEYSTORE_PASSWORD`, `CHAT_KEY_ALIAS` and `CHAT_KEY_PASSWORD`,
 and allows no screenshots. No key is kept in the repository.
 
+The sign-in page is typed on the app's own keyboard (`src/ui/SecureKeyboard.tsx`), so that no keyboard app sees a password. The app looks for
+a newer release by itself, downloads it, and installs it only after the person agrees (`src/app/update.ts`); a package is accepted only
+when it carries the signature of the app that is installed.
+
 Server addresses are build variables (`VITE_CHAT_API`, `VITE_CHAT_WS`, `VITE_CHAT_ORIGIN`, ...), taken in the workflow from the
 repository variables. A debug build with none talks to a server on `localhost:8788` of the connected computer.

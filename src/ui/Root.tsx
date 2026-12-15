@@ -6,6 +6,7 @@ import { openConversation, resumeView } from '../../chat-front/src/chat/client'
 import { totalUnread, useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { start, touched, useApp } from '../app/lock'
+import { startUpdates } from '../app/update'
 import { useWords } from '../app/words'
 import { Shell as Native } from '../native'
 import { Call } from './Call'
@@ -19,6 +20,7 @@ import { Me } from './Me'
 import { Setup, Unlock } from './Pin'
 import { SignIn } from './SignIn'
 import { applyTheme } from './theme'
+import { offerUpdate } from './updates'
 
 type Section = 'contacts' | 'me' | 'manage'
 
@@ -42,6 +44,11 @@ function Main() {
     return () => back.remove()
   }, [])
   useEffect(() => resumeView(), [section])
+  // Updates are looked for only while the app is open for use.
+  useEffect(() => {
+    const open = () => useApp.getState().screen === 'main' && !useApp.getState().covered
+    return startUpdates(open, (version) => void offerUpdate(version))
+  }, [])
   useEffect(() => {
     if (!welcome) return
     void confirm({ title: a.welcomeTitle, body: a.welcomeIme, yes: a.welcomeOk }).then(() => useChat.setState({ welcome: false }))

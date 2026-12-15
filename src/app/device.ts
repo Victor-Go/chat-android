@@ -165,6 +165,8 @@ export async function unlock(code: string | null): Promise<UnlockResult> {
       pending = null
       if (answer.k === 'wiped') {
         await forget()
+        // The duress code ends what the phone could say about who signed in: the reminders' key goes as well.
+        await Keys.forgetHints().catch(() => undefined)
         return { kind: 'gone', reason: 'ended' }
       }
       if (!answer.share) return { kind: 'retry', code: 'internal' }

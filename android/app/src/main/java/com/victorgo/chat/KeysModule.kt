@@ -160,6 +160,58 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
         null
       }
 
+  /**
+   * A tag for one thing the app wants to remember about an account without keeping the account: HMAC-SHA256 under a key of its own that
+   * never leaves the Keystore. It is made the first time it is asked for. `wipe` leaves it (a new sign-in must not forget what the
+   * person said); only `forgetHints` removes it.
+   */
+  @ReactMethod
+  fun hint(data: String, promise: Promise) =
+      run(promise) {
+        val keys = store()
+        if (!keys.containsAlias(HINT)) {
+          preferStrongBox { strong ->
+            KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
+                .apply { init(spec(HINT, KeyProperties.PURPOSE_SIGN, strong) {}) }
+                .generateKey()
+          }
+        }
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(store().getKey(HINT, null) as SecretKey)
+        b64(mac.doFinal(data.toByteArray(Charsets.UTF_8)))
+      }
+
+  private fun hints() = AtomicFile(File(context.noBackupFilesDir, "hints.json"))
+
+  @ReactMethod
+  fun readHints(promise: Promise) =
+      run(promise) { hints().let { if (it.baseFile.exists()) String(it.readFully(), Charsets.UTF_8) else null } }
+
+  @ReactMethod
+  fun writeHints(json: String, promise: Promise) =
+      run(promise) {
+        val file = hints()
+        val out = file.startWrite()
+        try {
+          out.write(json.toByteArray(Charsets.UTF_8))
+          file.finishWrite(out)
+        } catch (e: Exception) {
+          file.failWrite(out)
+          throw e
+        }
+        null
+      }
+
+  /** What the hints stood for can not be found again: the file and the key that made the tags. */
+  @ReactMethod
+  fun forgetHints(promise: Promise) =
+      run(promise) {
+        hints().delete()
+        val keys = store()
+        if (keys.containsAlias(HINT)) keys.deleteEntry(HINT)
+        null
+      }
+
   /** The file and every key: nothing that was kept can be opened again. */
   @ReactMethod
   fun wipe(promise: Promise) =
@@ -194,5 +246,6 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
     const val SIGN = "chat.sign"
     const val MAC = "chat.mac"
     const val BOX = "chat.box"
+    const val HINT = "chat.hint"
   }
 }
