@@ -245,7 +245,7 @@ class UpdateModule(private val context: ReactApplicationContext) : ReactContextB
     const val DOWNLOADS = "https://github.com/Victor-Go/chat-android/releases/download/"
 
     const val RESULT = "com.victorgo.chat.UPDATE_RESULT"
-    val PACKAGE = Regex("^chat-v\\d+\\.\\d+\\.\\d+\\.apk$")
+    val PACKAGE = Regex("^chat-v?\\d+\\.\\d+\\.\\d+\\.apk$")
     val VERSION = Regex("^\\d+\\.\\d+\\.\\d+$")
   }
 }
