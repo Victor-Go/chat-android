@@ -100,7 +100,7 @@ export function SignIn() {
           <Button key={t} title={t === 'in' ? m.signIn : m.signUp} kind={tab === t ? undefined : 'plain'} style={s.segment} onPress={() => { setTab(t); setError(null) }} />
         ))}
       </View>
-      <Field keyboard label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />
+      <Field keyboard accepts={(c) => sanitizeHandleInput(c) === c} label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />
       {tab === 'up' ? <Text style={[s.hint, problem && { color: C.danger }]}>{problem && problem !== 'empty' ? m.handleProblem[problem] : m.handleHint}</Text> : null}
       <Field keyboard label={m.password} value={password} maxLength={PASSWORD_MAX} onChangeText={setPassword} onSubmitEditing={tab === 'in' ? () => void submit() : undefined} secureTextEntry={!shown} editable={!busy} />
       <Button title={shown ? m.hide : m.show} kind="plain" onPress={() => setShown(!shown)} />
@@ -113,7 +113,7 @@ export function SignIn() {
           </View>
           {failing.has('chars') ? <Text style={[s.hint, { color: C.danger }]}>{m.badChars(badPasswordChars(password).join(' '))}</Text> : null}
           <Field keyboard label={m.passwordRepeat} value={repeat} onChangeText={setRepeat} secureTextEntry={!shown} editable={!busy} />
-          <Field keyboard label={m.inviteCode} value={invite} maxLength={INVITE_MAX} onChangeText={(t) => setInvite(sanitizeInvite(t))} editable={!busy} />
+          <Field keyboard accepts={(c) => sanitizeInvite(c) === c} label={m.inviteCode} value={invite} maxLength={INVITE_MAX} onChangeText={(t) => setInvite(sanitizeInvite(t))} editable={!busy} />
           <Text style={s.hint}>{m.inviteHint}</Text>
           <Text style={[s.hint, { color: C.danger }]}>{m.noRecovery}</Text>
         </>
