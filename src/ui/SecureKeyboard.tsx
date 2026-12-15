@@ -3,9 +3,10 @@
  * typed on it goes straight into the field and never through a keyboard app, which could record it. It writes only characters a
  * password may hold (validation.ts), apart from the shift state, so a password made here can always be typed here.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Path, Rect } from 'react-native-svg'
 import { create } from 'zustand'
 import { useWords } from '../app/words'
 import { Shell } from '../native'
@@ -84,7 +85,7 @@ function Board({ target }: { target: KeyTarget }) {
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: GAP }}>{keys(first[1], key)}</View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         {page === 'letters' ? (
-          <Key look={look} special text={shift === 'lock' ? '⇪' : '⇧'} say={w.kbShift} width={special} active={shift !== 'off'} onPress={onShift} />
+          <Key look={look} special text="" icon={<ShiftIcon state={shift} color={look.text} />} say={w.kbShift} width={special} active={shift !== 'off'} onPress={onShift} />
         ) : (
           <Key look={look} special text={page === 'numbers' ? '#+=' : '123'} say={page === 'numbers' ? w.kbSymbols : w.kbNumbers} width={special} onPress={() => setPage(page === 'numbers' ? 'symbols' : 'numbers')} />
         )}
@@ -109,9 +110,28 @@ function Board({ target }: { target: KeyTarget }) {
   )
 }
 
+/** The shift key as on iOS: an outline when off, solid for the next letter, solid over a bar for capitals until it is pressed again. */
+function ShiftIcon({ state, color }: { state: Shift; color: string }) {
+  const lock = state === 'lock'
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24">
+      <Path
+        d={lock ? 'M12 2.6 3.7 11.3h4.4v5.2h7.8v-5.2h4.4Z' : 'M12 3.4 3.7 12.4h4.4v6.6h7.8v-6.6h4.4Z'}
+        fill={state === 'off' ? 'none' : color}
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+      {lock ? <Rect x={8.1} y={19.3} width={7.8} height={2.4} rx={0.8} fill={color} /> : null}
+    </Svg>
+  )
+}
+
 type KeyProps = {
   look: Look
   text: string
+  /** Drawn instead of the text. */
+  icon?: ReactNode
   say: string
   width?: number
   fill?: boolean
@@ -125,7 +145,7 @@ type KeyProps = {
   onPress?: () => void
 }
 
-function Key({ look, text, say, width, fill, special, accent, active, small, pop, onDown, onPress }: KeyProps) {
+function Key({ look, text, icon, say, width, fill, special, accent, active, small, pop, onDown, onPress }: KeyProps) {
   const [down, setDown] = useState(false)
   const bg = accent ? ACCENT : active ? look.letter : special ? look.special : look.letter
   return (
@@ -140,7 +160,7 @@ function Key({ look, text, say, width, fill, special, accent, active, small, pop
       onPress={onPress}
       style={{ width, flex: fill ? 1 : undefined, height: KEY_HEIGHT, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: down && !pop ? look.pressed : bg, borderBottomWidth: 1, borderColor: look.shadow }}
     >
-      <Text style={{ color: accent ? '#ffffff' : look.text, fontSize: small ? 16 : special ? 18 : 22, includeFontPadding: false }}>{text}</Text>
+      {icon ?? <Text style={{ color: accent ? '#ffffff' : look.text, fontSize: small ? 16 : special ? 18 : 22, includeFontPadding: false }}>{text}</Text>}
       {pop && down ? (
         // Above the key, not on it, with an edge and a deep shadow, so that it is not taken for a key of the row.
         <View style={{ position: 'absolute', bottom: KEY_HEIGHT + 4, minWidth: (width ?? 32) + 28, height: 60, borderRadius: 10, backgroundColor: look.pop, alignItems: 'center', justifyContent: 'center', elevation: 24, shadowColor: '#000000', borderWidth: 1.5, borderColor: look.popEdge }}>
