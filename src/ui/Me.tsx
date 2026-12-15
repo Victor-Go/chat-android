@@ -9,7 +9,7 @@ import { useChat, type Favorite } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { stopVoice } from '../../chat-front/src/chat/voicePlayer'
 import { formatDuration } from '../../chat-front/src/chat/voice'
-import { checkHandle, checkPassword, HANDLE_MAX, NOTE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
+import { badPasswordChars, checkHandle, checkPassword, HANDLE_MAX, NOTE_MAX, sanitizeHandleInput } from '../../chat-front/src/chat/validation'
 import { forget, remove } from '../app/device'
 import { lockNow, quietly, useApp } from '../app/lock'
 import { useUpdate } from '../app/update'
@@ -177,6 +177,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           <Field label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
           <Field label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
           {second ? checkPassword(second).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
+          {second && checkPassword(second).includes('chars') ? <Text style={[s.hint, { color: C.danger }]}>{m.badChars(badPasswordChars(second).join(' '))}</Text> : null}
           {note ? <Text style={s.error}>{note}</Text> : null}
           <Button
             title={a.changePassword}
