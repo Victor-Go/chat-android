@@ -13,6 +13,7 @@ import { useWords } from '../app/words'
 import { Addresses } from './Addresses'
 import { Button, C, errorText, Field, s } from './kit'
 import { SecureKeyboardHost } from './SecureKeyboard'
+import { SmoothHeight } from './SmoothHeight'
 
 export function SignIn() {
   const { m, a, toggle } = useLang()
@@ -86,6 +87,8 @@ export function SignIn() {
   return (
     <View style={s.screen}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled">
+      {/* What comes and goes on this page (rules, hints, messages) changes its height: it glides. */}
+      <SmoothHeight innerStyle={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={[s.title, { fontSize: 28 }]}>{m.appTitle}</Text>
         <Button title={m.langSwitch} kind="plain" onPress={() => { toggle(); setError(null) }} />
@@ -131,6 +134,7 @@ export function SignIn() {
           <Button title={m.cancel} kind="plain" onPress={cancelWorkNow} />
         </>
       ) : null}
+      </SmoothHeight>
     </ScrollView>
     {/* At the foot of the screen, out of the way of the form. */}
     {busy ? null : (

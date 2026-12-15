@@ -93,7 +93,7 @@ function LockScreen() {
   return (
     <>
       <Text style={s.section}>{a.manage.locked}</Text>
-      <Field label={m.password} value={password} secureTextEntry onChangeText={(v) => { setError(null); setPassword(v) }} onSubmitEditing={submit} />
+      <Field keyboard label={m.password} value={password} secureTextEntry onChangeText={(v) => { setError(null); setPassword(v) }} onSubmitEditing={submit} />
       <Text style={s.hint}>{a.manage.lockedHint}</Text>
       {step ? <Text style={s.hint}>{step}{progress?.fraction !== undefined ? ` ${Math.round(progress.fraction * 100)}%` : ''}</Text> : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -435,26 +435,35 @@ export function Manage() {
     })
     return () => back.remove()
   })
+  const at = (id: string) => (locked ? undefined : [...groups.flat(), ...inner].find((p) => p.id === id && p.show))
+  const layer = (id: string) => {
+    const here = at(id)
+    return (
+      <View style={s.screen}>
+        <Header title={here ? here.title : a.manage.title} back={here ? up : undefined} />
+        <ScrollView key={locked ? 'locked' : id} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+          {locked ? (
+            <LockScreen />
+          ) : here ? (
+            <here.View run={run} go={setPage} />
+          ) : (
+            groups.map((rows, i) =>
+              rows.some((p) => p.show) ? (
+                <View key={i} style={s.group}>
+                  {rows.filter((p) => p.show).map((p) => <MenuRow key={p.id} icon={p.icon} color={p.color} title={p.title} onPress={() => setPage(p.id)} />)}
+                </View>
+              ) : null,
+            )
+          )}
+        </ScrollView>
+      </View>
+    )
+  }
+  // A page of its own for each place: going deeper slides the next one in, and going back takes it away, over the one it came from.
+  const parent = page.includes('/') ? page.slice(0, page.indexOf('/')) : ''
   return (
-    <SwipeBack onBack={open ? up : undefined}>
-    <View style={s.screen}>
-      <Header title={open ? open.title : a.manage.title} back={open ? up : undefined} />
-      <ScrollView key={locked ? 'locked' : page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-        {locked ? (
-          <LockScreen />
-        ) : open ? (
-          <open.View run={run} go={setPage} />
-        ) : (
-          groups.map((rows, i) =>
-            rows.some((p) => p.show) ? (
-              <View key={i} style={s.group}>
-                {rows.filter((p) => p.show).map((p) => <MenuRow key={p.id} icon={p.icon} color={p.color} title={p.title} onPress={() => setPage(p.id)} />)}
-              </View>
-            ) : null,
-          )
-        )}
-      </ScrollView>
-    </View>
+    <SwipeBack key={locked ? 'locked' : page} enter={!!open} onBack={open ? up : undefined} under={open ? layer(parent) : undefined}>
+      {layer(page)}
     </SwipeBack>
   )
 }

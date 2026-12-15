@@ -1,11 +1,13 @@
 /** The few building blocks every screen uses. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ModalProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ModalProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 import { create } from 'zustand'
 import { Icon, type IconName } from './icons'
-import { OwnKeyboardInput, useKeyboard } from './SecureKeyboard'
+import { PageContext, PageOverlay } from './pages'
+import { SmoothHeight } from './SmoothHeight'
+import { KeyboardInset, KeyboardScope, OwnKeyboardInput, SecureKeyboardHost, useKeyboard } from './SecureKeyboard'
 import { C, themed } from './theme'
 import { touched } from '../app/lock'
 import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
@@ -104,9 +106,11 @@ export function Field({ label, style, onChangeText, keyboard, accepts, ...props 
 }
 
 export function Header({ title, back, backIcon = 'chevronLeft', children }: { title: ReactNode; back?: () => void; backIcon?: IconName; children?: ReactNode }) {
+  // The button that takes the page back does it the way the swipe does: the page slides off to the right.
+  const page = useContext(PageContext)
   return (
     <View style={s.header}>
-      {back ? <HeaderButton title={a().back} icon={backIcon} onPress={back} /> : null}
+      {back ? <HeaderButton title={a().back} icon={backIcon} onPress={page && page.owns(back) ? page.dismiss : back} /> : null}
       <View style={s.headerTitle}>{typeof title === 'string' ? <Name text={title} style={s.title} /> : title}</View>
       {children}
     </View>
@@ -253,32 +257,55 @@ export const Unread = ({ n, mention }: { n: number; mention?: boolean }) =>
 
 /** A page or panel over the app. Its touches never reach the app's root view, so it counts them as use itself. */
 export function Overlay({ children, color = C.card, swipe = true, ...props }: Omit<ModalProps, 'visible'> & { color?: string; swipe?: boolean }) {
+  const closer = props.onRequestClose as (() => void) | undefined
+  // A page that can be left is a layer of the app's own window (pages.tsx), so that the page beneath can move with it. Anything else
+  // (a call) is a window of its own.
+  if (swipe && closer) return <PageOverlay color={color} onClose={closer}>{children}</PageOverlay>
+  return <WindowOverlay color={color} {...props}>{children}</WindowOverlay>
+}
+
+function WindowOverlay({ children, color, ...props }: Omit<ModalProps, 'visible'> & { color: string }) {
   // Such a window reaches under the system's bars: what is in it has to stay between them.
   const inset = useSafeAreaInsets()
+  const [scope] = useState(() => Math.random().toString(36).slice(2))
   return (
     <Modal visible statusBarTranslucent navigationBarTranslucent {...props}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <View style={{ flex: 1, backgroundColor: color, paddingTop: inset.top, paddingBottom: inset.bottom }} onTouchStart={touched}>
-          <SwipeBack onBack={swipe && props.onRequestClose ? () => props.onRequestClose?.(undefined as never) : undefined}>{children}</SwipeBack>
-        </View>
-      </KeyboardAvoidingView>
+      <KeyboardScope.Provider value={scope}>
+        <KeyboardInset.Provider value={inset.bottom}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+            <View style={{ flex: 1, backgroundColor: color, paddingTop: inset.top, paddingBottom: inset.bottom }} onTouchStart={touched}>
+              {children}
+            </View>
+            <SecureKeyboardHost />
+          </KeyboardAvoidingView>
+        </KeyboardInset.Provider>
+      </KeyboardScope.Provider>
     </Modal>
   )
 }
 
 export function Sheet({ visible, onClose, children, title }: { visible: boolean; onClose: () => void; children: ReactNode; title?: string }) {
+  // The window reaches under the system's bars: the keyboard in it leaves room for them.
+  const inset = useSafeAreaInsets()
+  const [scope] = useState(() => Math.random().toString(36).slice(2))
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardScope.Provider value={scope}>
+      <KeyboardInset.Provider value={inset.bottom}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <Pressable style={s.veil} onPress={onClose} onTouchStart={touched}>
         <Pressable style={s.sheet} onPress={() => undefined}>
           {title ? <Text style={s.title}>{title}</Text> : null}
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
-            {children}
+          <ScrollView keyboardShouldPersistTaps="handled">
+            {/* Lines that come and go (a rule not met, an error) change the height of the sheet: it glides. */}
+            <SmoothHeight innerStyle={{ gap: 10 }}>{children}</SmoothHeight>
           </ScrollView>
         </Pressable>
       </Pressable>
+      <SecureKeyboardHost />
       </KeyboardAvoidingView>
+      </KeyboardInset.Provider>
+      </KeyboardScope.Provider>
     </Modal>
   )
 }
@@ -358,30 +385,7 @@ export function SystemCard({ icon, title, detail, warn, plain }: { icon: IconNam
 }
 
 /** A swipe to the right goes back. The page follows the finger; a short or slanted swipe is not one, and lists keep scrolling. */
-export function SwipeBack({ onBack, children }: { onBack?: () => void; children: ReactNode }) {
-  const x = useRef(new Animated.Value(0)).current
-  const back = useRef(onBack)
-  back.current = onBack
-  const pan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_e, g) => !!back.current && g.dx > 24 && Math.abs(g.dy) < g.dx / 2,
-      onPanResponderMove: (_e, g) => x.setValue(Math.max(0, g.dx)),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderRelease: (_e, g) => {
-        if (g.dx > 90 || (g.dx > 40 && g.vx > 0.6)) {
-          x.setValue(0)
-          back.current?.()
-        } else Animated.spring(x, { toValue: 0, useNativeDriver: true }).start()
-      },
-      onPanResponderTerminate: () => x.setValue(0),
-    }),
-  ).current
-  return (
-    <Animated.View {...pan.panHandlers} style={{ flex: 1, transform: [{ translateX: x }] }}>
-      {children}
-    </Animated.View>
-  )
-}
+export { SwipeBack } from './pages'
 
 const styles = themed(() => ({
   glow: { elevation: 3, shadowColor: '#f0b428' },

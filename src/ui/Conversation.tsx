@@ -1,5 +1,5 @@
 /** One chat: the messages, what can be done with them, and the composer. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
   addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
@@ -122,7 +122,7 @@ function Official({ msg }: { msg: Msg }) {
   )
 }
 
-export function Conversation({ conv }: { conv: string }) {
+export function Conversation({ conv, under }: { conv: string; /** The page the chat was opened from: shown beneath while the chat slides away. */ under?: ReactNode }) {
   const { a, lang } = useLang()
   const w = useWords()
   const { width, height } = useWindowDimensions()
@@ -318,17 +318,19 @@ export function Conversation({ conv }: { conv: string }) {
   // administrator knows the real handle too, and must not put it where members read it.
   const suggestions = query ? suggest((group?.members ?? []).filter((g) => g.userId !== me?.userId).map((g) => g.alias ?? g.handle), query.query) : []
 
+  const exitPicked = () => setPicked(null)
+  const leave = () => void openConversation(null)
   return (
-    <SwipeBack onBack={() => (picked ? setPicked(null) : void openConversation(null))}>
+    <SwipeBack onBack={picked ? exitPicked : leave} instant={!!picked} under={under}>
     <View style={s.screen}>
       {picked ? (
-        <Header title={a.selectedCount(picked.length)} back={() => setPicked(null)}>
+        <Header title={a.selectedCount(picked.length)} back={exitPicked}>
           <HeaderButton title={a.deleteSelected} danger onPress={() => picked.length && void remove(picked)} />
         </Header>
       ) : (
         <Header
           backIcon="arrowLeft"
-          back={() => void openConversation(null)}
+          back={leave}
           title={
             <Pressable onPress={() => (contact || group) && setInfo(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Avatar userId={official ? OFFICIAL_ID : (contact?.userId ?? group?.id ?? conv)} size={36} role={contact?.role} />

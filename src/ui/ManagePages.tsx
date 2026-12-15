@@ -421,7 +421,7 @@ export function WipeAllPage() {
     <>
       <Text style={s.hint}>{a.manage.wipeAllHint}</Text>
       <Field value={word} onChangeText={setWord} />
-      <Field label={m.password} value={password} onChangeText={setPassword} secureTextEntry />
+      <Field keyboard label={m.password} value={password} onChangeText={setPassword} secureTextEntry />
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Button title={progress ? a.working : a.manage.wipeAll} kind="danger" disabled={word !== a.manage.wipeAllWord || !password || !!progress} onPress={wipe} />
     </>

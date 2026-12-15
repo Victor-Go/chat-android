@@ -1,6 +1,6 @@
 /** Which screen is in front: sign-in, the codes, or the app itself. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, StatusBar, Text, useColorScheme, View } from 'react-native'
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { openConversation, resumeView } from '../../chat-front/src/chat/client'
 import { totalUnread, useChat } from '../../chat-front/src/chat/store'
@@ -21,6 +21,8 @@ import { Setup, Unlock } from './Pin'
 import { SignIn } from './SignIn'
 import { applyTheme } from './theme'
 import { offerUpdate } from './updates'
+import { Beneath, PageLayers, useFirstX, useLayers } from './pages'
+import { SecureKeyboardHost } from './SecureKeyboard'
 
 type Section = 'contacts' | 'me' | 'manage'
 
@@ -55,10 +57,12 @@ function Main() {
   }, [welcome])
 
   const tabs: [Section, string][] = [['contacts', a.tabContacts], ['me', a.tabMe], ...(canManage ? ([['manage', a.tabManagement]] as [Section, string][]) : [])]
+  // The page of the tab in front: also what a chat shows beneath itself while it slides away.
+  const sectionView = section === 'me' ? <Me /> : section === 'manage' && canManage ? <Manage /> : <Chats />
   return (
     <View style={s.screen}>
       <View style={{ flex: 1 }}>
-        {activeConv ? <Conversation key={activeConv} conv={activeConv} /> : section === 'me' ? <Me /> : section === 'manage' && canManage ? <Manage /> : <Chats />}
+        {activeConv ? <Conversation key={activeConv} conv={activeConv} under={sectionView} /> : sectionView}
       </View>
       <MessagePopup />
       {activeConv ? null : (
@@ -78,6 +82,7 @@ function Main() {
           ))}
         </View>
       )}
+      <SecureKeyboardHost />
     </View>
   )
 }
@@ -141,15 +146,27 @@ export default function Root() {
   const settings = useChat((st) => st.section !== 'contacts' && !st.activeConv)
   // Before anything below draws: all of it is drawn again when this changes, with nothing lost.
   applyTheme(dark, settings)
+  // Pages over the screen are layers of this window; the screen beneath moves with the first of them.
+  const firstX = useFirstX()
+  const layered = useLayers((st) => st.list.length > 0)
   return (
     <SafeAreaProvider>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={{ flex: 1, backgroundColor: C.card }}>
         {/* Every touch counts as use, for the idle lock. */}
         <View style={{ flex: 1, backgroundColor: C.bg }} onTouchStart={touched}>
-          <AboveKeyboard>
-            <Front />
-          </AboveKeyboard>
+          <Beneath x={firstX}>
+            <AboveKeyboard>
+              <Front />
+            </AboveKeyboard>
+          </Beneath>
+          {layered ? (
+            <View style={StyleSheet.absoluteFill}>
+              <AboveKeyboard>
+                <PageLayers />
+              </AboveKeyboard>
+            </View>
+          ) : null}
           <Dialogs />
         </View>
       </SafeAreaView>
