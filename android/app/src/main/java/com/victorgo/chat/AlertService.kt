@@ -235,6 +235,7 @@ class AlertService : Service() {
     val request =
         Request.Builder()
             .url("$api/auth/device/notify")
+            .header("x-chat-version", BuildConfig.VERSION_NAME)
             .apply { if (origin.isNotEmpty()) header("origin", origin) }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()

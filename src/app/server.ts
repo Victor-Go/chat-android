@@ -6,9 +6,9 @@ import { configure, updateLanes } from '../../chat-front/src/chat/client'
 import { builtPools, getConfig, setPools } from '../../chat-front/src/chat/config'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
-import { Api } from '../../chat-front/src/chat/net/api'
+import { Api, setClientVersion } from '../../chat-front/src/chat/net/api'
 import { importEndpoints, onPoolsChanged, refreshEndpoints, type EndpointDeps, type ImportResult } from '../../chat-front/src/chat/net/endpoints'
-import { Keys } from '../native'
+import { Keys, Shell } from '../native'
 import { setSocketOrigin } from '../platform/socket'
 import { configureAlerts } from './alerts'
 
@@ -31,6 +31,7 @@ export function lookAgain(): void {
 }
 
 export async function connect(): Promise<void> {
+  setClientVersion(Shell.version())
   // The web page's own address: the origin the server allows, and what a relative address of the signed list is read against.
   const origin = String(import.meta.env.VITE_CHAT_ORIGIN ?? (__DEV__ ? 'http://localhost' : '')).replace(/\/+$/, '')
   setSocketOrigin(origin)
