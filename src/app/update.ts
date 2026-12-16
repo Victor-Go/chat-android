@@ -59,6 +59,29 @@ export async function checkUpdate(): Promise<void> {
   }
 }
 
+/** The person asks now (the update page): as above, without the waiting time, and the answer is told. */
+export async function checkNow(): Promise<'latest' | 'found' | 'unreachable'> {
+  const { phase } = useUpdate.getState()
+  if (phase === 'downloading' || phase === 'ready') return 'found'
+  try {
+    const found = await Update.latest()
+    lastCheck = Shell.elapsed()
+    if (!found || !/^\d+\.\d+\.\d+$/.test(found.version) || !isNewer(found.version, Shell.version())) {
+      useUpdate.setState({ phase: 'none' })
+      return 'latest'
+    }
+    info = found
+    if (await Update.ready(found.version)) useUpdate.setState({ phase: 'ready', version: found.version })
+    else {
+      declined = ''
+      await download()
+    }
+    return 'found'
+  } catch {
+    return 'unreachable'
+  }
+}
+
 /** The person stops the download. The version stays offered, to be fetched when they say so. */
 export const cancelDownload = (): void => Update.cancel()
 

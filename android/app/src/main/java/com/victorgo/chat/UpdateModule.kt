@@ -55,7 +55,8 @@ class UpdateModule(private val context: ReactApplicationContext) : ReactContextB
             // What an earlier download left that is no use now (an old version, a half file) goes.
             if (!working) dir.listFiles()?.forEach { if (!valid(it)) it.delete() }
             val c = open(RELEASES, "application/vnd.github+json")
-            if (c.responseCode != 200) return@Thread promise.resolve(null)
+            if (c.responseCode == 404) return@Thread promise.resolve(null)
+            if (c.responseCode != 200) return@Thread promise.reject("unreachable", "status ${c.responseCode}")
             val release = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val assets = release.getJSONArray("assets")
             for (i in 0 until assets.length()) {
@@ -72,7 +73,7 @@ class UpdateModule(private val context: ReactApplicationContext) : ReactContextB
             }
             promise.resolve(null)
           } catch (e: Exception) {
-            promise.resolve(null)
+            promise.reject("unreachable", e)
           }
         }
         .start()

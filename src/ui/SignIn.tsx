@@ -10,9 +10,9 @@ import { forget } from '../app/device'
 import { signedIn, useApp } from '../app/lock'
 import { lookAgain, server } from '../app/server'
 import { useWords } from '../app/words'
-import { Addresses } from './Addresses'
+import { Foot } from './Foot'
 import { Button, C, errorText, Field, s } from './kit'
-import { SecureKeyboardHost } from './SecureKeyboard'
+import { SecureKeyboardHost, useKeyboard } from './SecureKeyboard'
 import { SmoothHeight } from './SmoothHeight'
 
 export function SignIn() {
@@ -28,6 +28,8 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [busy, setBusy] = useState(false)
+  // They would sit on top of the keyboard and take the form's room.
+  const typing = useKeyboard((st) => !!st.target)
   const { state, connectivity, recheck } = useHealth()
   const inviteRequired = (state.kind === 'ok' || state.kind === 'slow') && state.health.features.inviteRequired
   const unreachable = connectivity.kind === 'allDown' || connectivity.kind === 'httpDown' || connectivity.kind === 'wsDown'
@@ -79,7 +81,7 @@ export function SignIn() {
                 !server.api || connectivity.kind === 'unconfigured' ? w.noServer
                 : connectivity.kind === 'httpDown' ? m.status.httpDown
                 : connectivity.kind === 'wsDown' ? m.status.wsDown
-                : connectivity.kind === 'incompatible' ? m.status.incompatible
+                : connectivity.kind === 'incompatible' ? w.protocol_unsupported
                 : m.status.allDown,
               color: C.danger,
             }
@@ -137,11 +139,7 @@ export function SignIn() {
       </SmoothHeight>
     </ScrollView>
     {/* At the foot of the screen, out of the way of the form. */}
-    {busy ? null : (
-      <View style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
-        <Addresses />
-      </View>
-    )}
+    {busy || typing ? null : <Foot />}
     <SecureKeyboardHost />
     </View>
   )
