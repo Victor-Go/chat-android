@@ -43,16 +43,13 @@ const cover = (on: boolean) => {
   useApp.setState({ covered: on })
 }
 
-/** The screen to sign in on: the code when this phone has one, else the password. */
+/**
+ * The screen to sign in on: the code when this phone has one, else the password. Also after the end of the term: the code opens nothing
+ * then, but the duress code still locks the account, so it is the server that answers.
+ */
 async function signedOutScreen(notice: AppState['notice']): Promise<void> {
   Browser.close()
   const reg = await registration()
-  if (reg && Date.now() >= reg.expiresAt) {
-    await forget()
-    cover(false)
-    useApp.setState({ screen: 'password', notice: () => words().expired })
-    return
-  }
   cover(false)
   useApp.setState({ screen: reg ? 'unlock' : 'password', notice })
   if (reg) listen()
@@ -149,10 +146,7 @@ export async function start(): Promise<void> {
     if (Shell.elapsed() - lastTouch >= IDLE_MS) return void lockNow(() => words().idle)
     // The term of the password sign-in is over, however busy the app is.
     void registration().then(async (reg) => {
-      if (reg && screen === 'main' && Date.now() + useChat.getState().clockSkew >= reg.expiresAt) {
-        await forget()
-        await lockNow(() => words().expired)
-      }
+      if (reg && screen === 'main' && Date.now() + useChat.getState().clockSkew >= reg.expiresAt) await lockNow()
     })
   }, 5000)
 }
