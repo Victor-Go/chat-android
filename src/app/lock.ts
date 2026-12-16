@@ -1,7 +1,7 @@
 /** When the app locks, and which screen is in front. */
 import { AppState as Activity } from 'react-native'
 import { create } from 'zustand'
-import { callInProgress, lock as signOut, touch } from '../../chat-front/src/chat/client'
+import { callInProgress, closeLocalData, lock as signOut, touch } from '../../chat-front/src/chat/client'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { useChat } from '../../chat-front/src/chat/store'
@@ -38,7 +38,10 @@ export const touched = (): void => {
 }
 
 const cover = (on: boolean) => {
-  if (on) Browser.close()
+  if (on) {
+    Browser.close()
+    closeLocalData() // the session goes on for the call; the keys of what is kept on the phone do not
+  }
   setCovered(on)
   useApp.setState({ covered: on })
 }

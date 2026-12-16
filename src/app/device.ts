@@ -5,7 +5,11 @@
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { argon2, randomBytes } from 'react-native-quick-crypto'
-import { enrollDevice, masterKey, resume, type EnrollBy, type SessionPayload } from '../../chat-front/src/chat/client'
+import { attachLocalData, enrollDevice, masterKey, resume, type EnrollBy, type SessionPayload } from '../../chat-front/src/chat/client'
+import { newHeader, openHeader, type Header } from '../../chat-front/src/chat/lockbox/box'
+import type { Kept } from '../../chat-front/src/chat/lockbox/keeper'
+import { isUnlockInfo, openAfterCode } from '../../chat-front/src/chat/lockbox/unlocked'
+import { deviceKey, headerSlot, MEDIA_MAX, store } from './localData'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
 import { solveInWorkers } from '../../chat-front/src/chat/workers/client'
@@ -25,7 +29,12 @@ export interface Registration {
   salt: string
   argon: { m: number; t: number; p: number }
   expiresAt: number
-  box: string
+  /** The account. Registrations from before there was local data have it inside `box` only, until their first unlock. */
+  userId?: string
+  /** The master key under the share, for a registration from before there was local data. */
+  box?: string
+  /** The data key of the local data, wrapped. */
+  lockbox?: Header
 }
 
 /** What the unlock screen is told. `gone`: the registration is over and the local data has been deleted. */
@@ -49,12 +58,20 @@ export async function registration(): Promise<Registration | null> {
   }
 }
 
-/** Deletes everything kept on the phone, the keys with it. */
-export async function forget(): Promise<void> {
+/**
+ * Deletes everything kept on the phone, the keys first: without them nothing that is left opens. False when neither the keys nor the
+ * registration could be deleted.
+ */
+export async function forget(): Promise<boolean> {
   pending = null
   work = null
   Alerts.forget()
-  await Keys.wipe().catch(() => undefined)
+  const gone = await Keys.wipe().then(
+    () => true,
+    () => false,
+  )
+  await store.wipe().catch(() => undefined)
+  return gone
 }
 
 /** The value of a code: Argon2id, then the key that never leaves the phone. */
@@ -110,11 +127,16 @@ export async function enroll(code: string, duress: string | null, days: Days, by
     const state: Registration = {
       v: 1,
       deviceId: r.deviceId,
+      userId: me.userId,
       salt: toB64(salt),
       argon: ARGON,
       expiresAt: r.expiresAt,
-      box: await boxUp(r.share, { userId: me.userId, handle: me.handle, mk: toB64(mk) }),
+      ...(typeof r.n === 'number'
+        ? { lockbox: await newHeader(deviceKey, { userId: me.userId, deviceId: r.deviceId }, { n: r.n, share: r.share }, mk) }
+        : { box: await boxUp(r.share, { userId: me.userId, handle: me.handle, mk: toB64(mk) }) }),
     }
+    // What an earlier registration kept is of no use to this one.
+    await store.wipe().catch(() => undefined)
     await Keys.writeState(JSON.stringify(state))
   } finally {
     mk.fill(0)
@@ -141,6 +163,36 @@ interface Answer {
   share?: string
   expiresAt?: number
   session?: SessionPayload
+  lockbox?: unknown
+}
+
+/** Whose data this is: the master key's box of an earlier registration says, and a registration with local data has it in the box's place. */
+async function openWhatIsKept(reg: Registration, share: string, info: unknown): Promise<{ mk: Uint8Array; kept?: Kept } | null> {
+  if (!reg.userId && !reg.box) return null
+  let userId = reg.userId
+  let earlier: Uint8Array | null = null
+  if (reg.box && !reg.lockbox) {
+    const local = await unbox(share, reg.box)
+    userId = local.userId
+    earlier = fromB64(local.mk)
+  }
+  if (!userId) return null
+  const owner = { userId, deviceId: reg.deviceId }
+  if (isUnlockInfo(info)) {
+    if (earlier) await Keys.writeState(JSON.stringify({ ...reg, userId }))
+    const opened = await openAfterCode({ share, info, owner, device: deviceKey, slot: headerSlot(reg.deviceId), store, mediaMax: MEDIA_MAX, earlierMasterKey: async () => {
+      if (!earlier) throw new Error('none')
+      return earlier.slice()
+    } })
+    earlier?.fill(0)
+    return opened.kind === 'open' ? { mk: opened.mk, kept: opened.kept } : null
+  }
+  // A server that says nothing about local data (an older one, put back).
+  if (earlier) return { mk: earlier }
+  if (!reg.lockbox) return null
+  const opened = await openHeader(reg.lockbox, deviceKey, owner, reg.lockbox.wraps.map((w) => ({ n: w.n, share })))
+  opened?.dk.fill(0)
+  return opened ? { mk: opened.mk } : null
 }
 
 export const canRetry = (): boolean => pending !== null
@@ -168,7 +220,7 @@ export async function unlock(code: string | null): Promise<UnlockResult> {
       } catch {
         return { kind: 'password' }
       }
-      const answer = await api.request<Answer>('POST', '/auth/device/unlock', { deviceId: reg.deviceId, attemptId, verifier, pow, signature, client: clientInfo() }, { keepSession: true })
+      const answer = await api.request<Answer>('POST', '/auth/device/unlock', { deviceId: reg.deviceId, attemptId, verifier, pow, signature, client: clientInfo(), lockbox: { chg: '' } }, { keepSession: true })
       pending = null
       if (answer.k === 'wiped') {
         await forget()
@@ -177,9 +229,20 @@ export async function unlock(code: string | null): Promise<UnlockResult> {
         return { kind: 'gone', reason: 'ended' }
       }
       if (!answer.share) return { kind: 'retry', code: 'internal' }
-      const local = await unbox(answer.share, reg.box)
-      // With no session in the answer, the one this app already has goes on (a call kept it).
-      if (answer.session) await resume(answer.session, fromB64(local.mk))
+      const opened = await openWhatIsKept(reg, answer.share, answer.lockbox)
+      if (!opened) return { kind: 'password' }
+      if (answer.session) {
+        try {
+          await resume(answer.session, opened.mk, () => undefined, opened.kept)
+        } catch (e) {
+          opened.kept?.box.lock()
+          throw e
+        }
+      } else {
+        // With no session in the answer, the one this app already has goes on (a call kept it).
+        opened.mk.fill(0)
+        if (opened.kept) attachLocalData(opened.kept)
+      }
       return { kind: 'ok' }
     } catch (e) {
       work = null
@@ -206,7 +269,13 @@ export async function unlock(code: string | null): Promise<UnlockResult> {
 }
 
 /** The person takes this phone off their account (needs a live session). */
-export async function remove(): Promise<void> {
-  await server.api?.request('DELETE', '/auth/device', undefined, { keepSession: true }).catch(() => undefined)
-  await forget()
+export async function remove(): Promise<boolean> {
+  const told = server.api
+    ? await server.api.request('DELETE', '/auth/device', undefined, { keepSession: true }).then(
+        () => true,
+        () => false,
+      )
+    : false
+  // Either is enough: without the share nothing here opens, and without the keys the share opens nothing.
+  return (await forget()) || told
 }

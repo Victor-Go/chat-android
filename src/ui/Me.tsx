@@ -293,9 +293,9 @@ export function Me() {
   if (!me) return null
   // At once, as on the web page: what it deletes comes back with the next password sign-in.
   const signOut = async () => {
-    await remove()
+    const ended = await remove()
     await lockNow()
-    useApp.setState({ screen: 'password', notice: null })
+    useApp.setState({ screen: 'password', notice: ended ? null : () => appText().code.signOutIncomplete })
   }
 
   return (
