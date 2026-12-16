@@ -15,6 +15,7 @@ import { lockNow, quietly, useApp } from '../app/lock'
 import { useUpdate } from '../app/update'
 import { useWords } from '../app/words'
 import { Icon } from './icons'
+import { Setup } from './Pin'
 import { touchUpdate } from './updates'
 import { askToNotify, configureAlerts } from '../app/alerts'
 import { Alerts, onNative, Shell } from '../native'
@@ -104,9 +105,17 @@ function Settings({ onClose }: { onClose: () => void }) {
   const { a, m, lang } = useLang()
   const w = useWords()
   const { me, sound, groups, socket } = useChat()
-  const [page, setPage] = useState<'' | 'handle' | 'password' | 'delete'>('')
-  // A row with a > opens its choices in a window; it does not change by itself when it is touched.
+  const [page, setPage] = useState<'' | 'handle' | 'delete'>('')
+  // As on the web page: a row with a > opens a page.
   const [choose, setChoose] = useState<'' | 'language' | 'sound' | 'alerts'>('')
+  const [menu, setMenu] = useState(false)
+  const [sub, setSub] = useState<'' | 'account' | 'code' | 'duress'>('')
+  const [setting, setSetting] = useState(false)
+  const open = (p: typeof sub) => {
+    show('')
+    setSetting(false)
+    setSub(p)
+  }
   const [first, setFirst] = useState('')
   const [second, setSecond] = useState('')
   const [busy, setBusy] = useState(false)
@@ -170,7 +179,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           </View>
           <View style={s.group}>
             {me.role !== 'admin' ? <MenuRow icon="atSign" color="#5856d6" title={a.changeHandle} value={`@${me.handle}`} onPress={() => show('handle')} /> : null}
-            <MenuRow icon="keyRound" color="#8e8e93" title={a.changePassword} onPress={() => show('password')} />
+            <MenuRow icon="keyRound" color="#8e8e93" title={a.passwordSection} onPress={() => setMenu(true)} />
           </View>
           <View style={s.group}>
             <MenuRow icon="wifi" color="#34c759" title={a.liveChannel} value={a.socketState[socket]} />
@@ -180,29 +189,74 @@ function Settings({ onClose }: { onClose: () => void }) {
             <MenuRow icon="trash2" color="#ff3b30" title={a.deleteAccount} danger onPress={() => show('delete')} />
           </View>
         </ScrollView>
-        <Sheet visible={!!options} onClose={() => setChoose('')} title={options?.title}>
-          {options?.items.map((item) => (
+        {options ? (
+          <Overlay animationType="slide" onRequestClose={() => setChoose('')} color={C.bg}>
+            <View style={s.screen}>
+              <Header title={options.title} back={() => setChoose('')} />
+              <ScrollView contentContainerStyle={s.body}>
+                <View style={s.group}>
+          {options.items.map((item) => (
             <Pressable
               key={item.label}
               accessibilityRole="radio"
               accessibilityState={{ selected: item.on }}
               onPress={() => {
-                setChoose('')
                 if (!item.on) item.apply()
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14 }}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16 }}
             >
               <Text style={[s.rowText, { flex: 1 }]}>{item.label}</Text>
               {item.on ? <Icon name="check" size={20} color={C.accent} /> : null}
             </Pressable>
           ))}
-        </Sheet>
+                </View>
+                {choose === 'sound' ? <Text style={s.hint}>{a.soundHint}</Text> : null}
+              </ScrollView>
+            </View>
+          </Overlay>
+        ) : null}
+        {menu ? (
+          <Overlay animationType="slide" onRequestClose={() => setMenu(false)} color={C.bg}>
+            <View style={s.screen}>
+              <Header title={a.passwordSection} back={() => setMenu(false)} />
+              <ScrollView contentContainerStyle={s.body}>
+                <View style={s.group}>
+                  <MenuRow icon="keyRound" color="#8e8e93" title={a.accountPassword} onPress={() => open('account')} />
+                  <MenuRow icon="lockKeyhole" color="#ff9500" title={a.code.title} onPress={() => open('code')} />
+                  {/* Says nothing about whether there is a duress code: somebody may be looking on. */}
+                  <MenuRow icon="shieldAlert" color="#ff3b30" title={a.code.duressTitle} onPress={() => open('duress')} />
+                </View>
+              </ScrollView>
+            </View>
+          </Overlay>
+        ) : null}
+        {sub === 'code' || sub === 'duress' ? (
+          <Overlay animationType="slide" onRequestClose={() => open('')} color={C.bg}>
+            <View style={s.screen}>
+              <Header title={sub === 'code' ? a.code.title : a.code.duressTitle} back={() => open('')} />
+              {setting ? (
+                <Setup onDone={() => open('')} />
+              ) : (
+                <ScrollView contentContainerStyle={s.body}>
+                  <View style={s.group}>
+                    <MenuRow icon={sub === 'code' ? 'lockKeyhole' : 'shieldAlert'} color={sub === 'code' ? '#ff9500' : '#ff3b30'} title={sub === 'code' ? a.code.change : a.code.duressSet} onPress={() => setSetting(true)} />
+                  </View>
+                  {sub === 'duress' ? <Text style={s.hint}>{a.code.duressTogether}</Text> : null}
+                </ScrollView>
+              )}
+            </View>
+          </Overlay>
+        ) : null}
         <Sheet visible={page === 'handle'} onClose={() => show('')} title={a.changeHandle}>
           <Field label={a.newHandle} value={first} maxLength={HANDLE_MAX} onChangeText={(t) => setFirst(sanitizeHandleInput(t))} />
           {note ? <Text style={s.error}>{note}</Text> : null}
           <Button title={a.changeHandle} busy={busy} disabled={!!checkHandle(first)} onPress={() => void run(() => changeHandle(first, () => undefined), () => { show(''); toast(a.handleChanged) })} />
         </Sheet>
-        <Sheet visible={page === 'password'} onClose={() => show('')} title={a.changePassword}>
+        {sub === 'account' ? (
+          <Overlay animationType="slide" onRequestClose={() => open('')} color={C.bg}>
+          <View style={s.screen}>
+          <Header title={a.accountPassword} back={() => open('')} />
+          <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
           <Field keyboard label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
           <Field keyboard label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />
           {second ? checkPassword(second).filter((k) => k in m.rule).map((k) => <Text key={k} style={[s.hint, { color: C.danger }]}>{(m.rule as Record<string, string>)[k]}</Text>) : null}
@@ -213,12 +267,15 @@ function Settings({ onClose }: { onClose: () => void }) {
             busy={busy}
             disabled={!first || checkPassword(second).length > 0}
             onPress={() => void run(() => changePassword(first, second), () => {
-              show('')
+              open('')
               // A new password ends the phone's registration: sign in with it and set the codes again.
               void remove().then(() => lockNow()).then(() => useApp.setState({ screen: 'password', notice: () => appText().passwordChanged }))
             })}
           />
-        </Sheet>
+          </ScrollView>
+          </View>
+          </Overlay>
+        ) : null}
         <Sheet visible={page === 'delete'} onClose={() => show('')} title={a.deleteAccount}>
           <Text style={s.hint}>{a.deleteAccountHint}</Text>
           {groups.filter((g) => g.ownerId === me.userId).length ? <Text style={s.error}>{a.deleteOwnedGroups(groups.filter((g) => g.ownerId === me.userId).length)}</Text> : null}

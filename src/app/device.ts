@@ -5,7 +5,7 @@
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { argon2, randomBytes } from 'react-native-quick-crypto'
-import { enrollTicket, masterKey, resume, type SessionPayload } from '../../chat-front/src/chat/client'
+import { enrollDevice, masterKey, resume, type SessionPayload } from '../../chat-front/src/chat/client'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
 import { solveInWorkers } from '../../chat-front/src/chat/workers/client'
@@ -88,19 +88,24 @@ async function unbox(share: string, box: string): Promise<{ userId: string; hand
   return JSON.parse(new TextDecoder().decode(plain))
 }
 
-/** Registers this phone, right after a password sign-in. */
-export async function enroll(code: string, duress: string | null, days: Days): Promise<void> {
+/**
+ * Registers this phone. It takes the ticket of the password sign-in that just happened or, when that has run out, the password again.
+ * Without either, and with a ticket the server no longer takes, the answer is `pow_invalid`.
+ */
+export async function enroll(code: string, duress: string | null, days: Days, password?: string): Promise<void> {
   const me = useChat.getState().me
   const mk = masterKey()
   if (!server.api || !me || !mk) throw new ApiError(401, 'unauthorized')
   try {
     const salt = new Uint8Array(randomBytes(16))
-    const signKey = await Keys.create()
-    const verifier = await valueOf(code, salt, ARGON)
-    // Without a duress code the server gets a random value of the same shape.
-    const duressVerifier = duress ? await valueOf(duress, salt, ARGON) : toB64(new Uint8Array(randomBytes(32)))
-    const ticket = enrollTicket()
-    const r = await server.api.request<{ deviceId: string; share: string; expiresAt: number }>('POST', '/auth/device', { signKey, verifier, duressVerifier, days, ...(ticket ? { enrollTicket: ticket } : {}) }, { keepSession: true })
+    // Made only once the password is proved: new keys end what the codes there are now can do.
+    const r = await enrollDevice(async () => {
+      const signKey = await Keys.create()
+      const verifier = await valueOf(code, salt, ARGON)
+      // Without a duress code the server gets a random value of the same shape.
+      const duressVerifier = duress ? await valueOf(duress, salt, ARGON) : toB64(new Uint8Array(randomBytes(32)))
+      return { signKey, verifier, duressVerifier, days }
+    }, password)
     const state: Registration = {
       v: 1,
       deviceId: r.deviceId,

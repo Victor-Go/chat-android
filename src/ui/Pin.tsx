@@ -10,7 +10,8 @@ import { useWords, words } from '../app/words'
 import { dateTime } from '../app/dates'
 import { Foot } from './Foot'
 import { Icon } from './icons'
-import { a as appText, Button, C, confirm, errorText, s } from './kit'
+import { a as appText, Button, C, confirm, errorText, Field, s } from './kit'
+import { SecureKeyboardHost } from './SecureKeyboard'
 
 type Slot = 'code' | 'again' | 'duress' | 'duressAgain'
 
@@ -50,17 +51,20 @@ function CodePad({ onKey, onClose }: { onKey: (key: string) => void; onClose: ()
   )
 }
 
-export function Setup() {
+/** After a password sign-in this is the whole screen. With `onDone` it is a page of the settings, which has its own header and keyboard. */
+export function Setup({ onDone }: { onDone?: () => void }) {
   const w = useWords()
-  const { a } = useLang()
+  const { m, a } = useLang()
   const [code, setCode] = useState('')
   const [again, setAgain] = useState('')
   const [duress, setDuress] = useState('')
   const [duressAgain, setDuressAgain] = useState('')
-  const [days, setDays] = useState<Days>(1)
+  const [days, setDays] = useState<Days>(7)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState<Slot | null>('code')
+  // Not null: the sign-in's ticket has run out and the password is asked for; what was chosen on this page stays.
+  const [password, setPassword] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
   const tops = useRef<Partial<Record<Slot, number>>>({})
   const show = (slot: Slot | null) => {
@@ -96,27 +100,48 @@ export function Setup() {
     setActive(null)
     setBusy(true)
     try {
-      await enroll(code, duress || null, days)
-      signedIn('main')
+      await enroll(code, duress || null, days, password ?? undefined)
+      if (onDone) onDone()
+      else signedIn('main')
     } catch (e) {
-      // Asking for a proof means the password was typed more than ten minutes ago.
-      const late = (e as { code?: string }).code === 'pow_invalid'
-      setError(late ? w.setupLate : errorText(e))
+      // The ticket of the sign-in lasts ten minutes. After that it is the password, without a word about it.
+      if (password === null && (e as { code?: string }).code === 'pow_invalid') setPassword('')
+      else setError(errorText(e))
     } finally {
       setBusy(false)
     }
   }
 
+  if (password !== null) {
+    const go = () => {
+      if (password && !busy) void save()
+    }
+    return (
+      <View style={s.screen}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled">
+          <Text style={[s.title, { fontSize: 24 }]}>{w.setupPassword}</Text>
+          <Field keyboard label={m.password} value={password} onChangeText={setPassword} onSubmitEditing={go} secureTextEntry editable={!busy} />
+          {error ? <Text style={s.error}>{error}</Text> : null}
+          <Button title={w.setupContinue} onPress={go} busy={busy} disabled={!password} />
+          {onDone ? null : <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />}
+        </ScrollView>
+        {onDone ? null : <SecureKeyboardHost />}
+      </View>
+    )
+  }
+
   return (
     <View style={s.screen}>
     <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled" onLayout={() => show(active)}>
-      <Text style={[s.title, { fontSize: 24 }]}>{w.setupTitle}</Text>
+      {onDone ? null : <Text style={[s.title, { fontSize: 24 }]}>{w.setupTitle}</Text>}
       <Text style={s.hint}>{w.setupHint}</Text>
       {field('code', w.code)}
       {field('again', w.codeAgain)}
       {field('duress', w.duress)}
       <Text style={s.hint}>{w.duressHint}</Text>
       {duress ? field('duressAgain', w.duressAgain) : null}
+      {/* The term is chosen once, after the password sign-in: setting the codes again does not renew it. */}
+      {onDone ? null : <>
       <Text style={s.section}>{w.daysLabel}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {DAYS.map((d) => (
@@ -124,9 +149,10 @@ export function Setup() {
         ))}
       </View>
       <Text style={s.hint}>{w.daysHint}</Text>
+      </>}
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Button title={w.save} onPress={() => void save()} busy={busy} />
-      <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />
+      {onDone ? null : <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />}
     </ScrollView>
     {active ? <CodePad onKey={press} onClose={() => setActive(null)} /> : null}
     </View>

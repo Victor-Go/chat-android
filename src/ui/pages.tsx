@@ -139,19 +139,25 @@ export function SwipeBack({ onBack, under, enter = true, instant, controller, x:
 type Layer = { id: string; node: ReactNode; x: Animated.Value; control: { current: PageControl | null } }
 export const useLayers = create<{ list: Layer[] }>(() => ({ list: [] }))
 
-/** Where the first page over the screen is: the screen beneath moves with it. */
-export const useFirstX = (): Animated.Value => useLayers((s) => s.list[0]?.x) ?? IDLE
+/**
+ * Where the first page over the screen is: the screen beneath moves with it. Always the same value: a view keeps what a native
+ * animation last did to it, so a value that went away with its page (the app locks) would leave the screen pushed aside.
+ */
+const firstX = new Animated.Value(100000)
+export const useFirstX = (): Animated.Value => firstX
 
 /** A page over the screen. It draws nothing where it is written: its content is shown by `PageLayers`, above everything else. */
 export function PageOverlay({ children, color, onClose }: { children: ReactNode; color: string; onClose: () => void }) {
   const { width } = useWindowDimensions()
   const id = useRef(Math.random().toString(36).slice(2)).current
   const scope = useRef(Math.random().toString(36).slice(2)).current
-  const x = useRef(new Animated.Value(width)).current
+  const x = useRef<Animated.Value | null>(null)
+  x.current ??= useLayers.getState().list.length ? new Animated.Value(width) : firstX
+  const at = x.current
   const control = useRef<PageControl | null>(null)
   const node = (
     <KeyboardScope.Provider value={scope}>
-      <SwipeBack x={x} controller={control} onBack={onClose}>
+      <SwipeBack x={at} controller={control} onBack={onClose}>
         <View style={{ flex: 1, backgroundColor: color }}>{children}</View>
         <SecureKeyboardHost />
       </SwipeBack>
@@ -160,10 +166,18 @@ export function PageOverlay({ children, color, onClose }: { children: ReactNode;
   // Every time what is in the page changes, the layer is given the new content.
   useLayoutEffect(() => {
     useLayers.setState((s) => ({
-      list: s.list.some((l) => l.id === id) ? s.list.map((l) => (l.id === id ? { ...l, node } : l)) : [...s.list, { id, node, x, control }],
+      list: s.list.some((l) => l.id === id) ? s.list.map((l) => (l.id === id ? { ...l, node } : l)) : [...s.list, { id, node, x: at, control }],
     }))
   })
-  useLayoutEffect(() => () => useLayers.setState((s) => ({ list: s.list.filter((l) => l.id !== id) })), [])
+  useLayoutEffect(
+    () => () => {
+      // A page can be taken away without leaving (the app locks): what is beneath is put back where it belongs first, or it
+      // would stay pushed aside and darkened.
+      at.setValue(100000)
+      useLayers.setState((s) => ({ list: s.list.filter((l) => l.id !== id) }))
+    },
+    [],
+  )
   return null
 }
 

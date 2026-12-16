@@ -13,6 +13,7 @@ import { touched } from '../app/lock'
 import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
+import { messages } from '../../chat-front/src/chat/i18n'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { words } from '../app/words'
 import { badgeOf, useChat } from '../../chat-front/src/chat/store'
@@ -76,11 +77,17 @@ export function Button({ title, onPress, kind, disabled, busy, style }: { title:
  * A text field. Nothing typed here is offered to autofill, the keyboard's memory or a password manager. With `keyboard` it is typed on
  * the app's own keyboard (SecureKeyboardHost, which the screen must show) and the phone's keyboard never opens for it.
  */
+const msgs = () => messages[useLangStore.getState().lang]
+
 export function Field({ label, style, onChangeText, keyboard, accepts, ...props }: TextInputProps & { label?: string; keyboard?: boolean; accepts?: (char: string) => boolean }) {
   const Input = (keyboard ? OwnKeyboardInput : TextInput) as typeof OwnKeyboardInput
+  // A password field has an eye at its end, as on the web page.
+  const [shown, setShown] = useState(false)
+  const secure = !!props.secureTextEntry
   return (
     <View>
       {label ? <Text style={s.label}>{label}</Text> : null}
+      <View>
       <Input
         autoCapitalize="none"
         autoCorrect={false}
@@ -89,6 +96,7 @@ export function Field({ label, style, onChangeText, keyboard, accepts, ...props 
         spellCheck={false}
         placeholderTextColor={C.dim}
         {...props}
+        secureTextEntry={secure && !shown}
         // The keys of the app's keyboard that this field would drop are dimmed.
         accepts={keyboard ? accepts : undefined}
         onFocus={(e) => {
@@ -101,8 +109,14 @@ export function Field({ label, style, onChangeText, keyboard, accepts, ...props 
           touched()
           onChangeText?.(t)
         }}
-        style={[s.input, style]}
+        style={[s.input, style, secure && { paddingRight: 48 }]}
       />
+      {secure ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={shown ? msgs().hide : msgs().show} onPress={() => setShown(!shown)} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={shown ? 'eyeOff' : 'eye'} size={20} color={C.dim} />
+        </Pressable>
+      ) : null}
+      </View>
     </View>
   )
 }
