@@ -41,6 +41,15 @@ export const Keys = NativeModules.ChatKeys as {
   wipe(): Promise<null>
 }
 
+/** Names and bytes of the local data, already encrypted (StoreModule.kt). Bytes cross as base64url. */
+export const LocalStore = NativeModules.ChatStore as {
+  get(key: string): Promise<string | null>
+  list(prefix: string): Promise<string[]>
+  write(owner: string, puts: string[], deletes: string[], prefixes: string[]): Promise<null>
+  reset(owner: string): Promise<null>
+  wipe(): Promise<null>
+}
+
 export const Shell = NativeModules.ChatShell as {
   openLink(url: string): Promise<boolean>
   copy(text: string): void

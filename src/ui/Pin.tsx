@@ -21,9 +21,9 @@ function Code({ label, value, active, onPress, onTop }: { label: string; value: 
   return (
     <View onLayout={(e) => onTop(e.nativeEvent.layout.y)}>
       <Text style={s.label}>{label}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[s.input, { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }, active && { borderColor: C.accent }]}>
-        {Array.from(value, (_, i) => (
-          <View key={i} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.text }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress} style={[s.input, { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 }, active ? { backgroundColor: C.card, borderColor: 'transparent', elevation: 4 } : { backgroundColor: 'rgba(118, 118, 128, 0.08)' }]}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <View key={i} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.text, backgroundColor: i < value.length ? C.text : 'transparent' }} />
         ))}
       </Pressable>
     </View>
