@@ -1,6 +1,6 @@
 /** Setting the two codes after a password sign-in, and entering one of them later. */
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import { useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { codeProblem, pairProblem } from '../app/codes'
@@ -9,6 +9,7 @@ import { lockNow, signedIn, uncover, useApp } from '../app/lock'
 import { useWords, words } from '../app/words'
 import { dateTime } from '../app/dates'
 import { Addresses } from './Addresses'
+import { Icon } from './icons'
 import { a as appText, Button, C, confirm, errorText, Field, s } from './kit'
 
 const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6)
@@ -88,6 +89,8 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(false)
   const skew = useChat((st) => st.clockSkew)
+  // The keys are circles; smaller ones on a short screen, so that the whole page still fits.
+  const size = useWindowDimensions().height < 700 ? 64 : 72
 
   useEffect(() => {
     void registration().then((r) => {
@@ -145,16 +148,16 @@ export function Unlock({ over, onCancel }: { over?: boolean; onCancel?: () => vo
       </View>
       <Text style={[s.error, { textAlign: 'center', minHeight: 20 }]}>{busy ? w.unlockWorking : (error ?? '')}</Text>
       {retry ? <Button title={w.retry} onPress={() => void run(null)} busy={busy} /> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignSelf: 'center', width: 264 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignSelf: 'center', width: 3 * (size + 16) }}>
         {KEYS.map((key, i) => (
           <Pressable
             key={i}
             accessibilityRole="button"
             accessibilityLabel={key}
             onPress={() => press(key)}
-            style={({ pressed }) => ({ width: 72, height: 64, margin: 8, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: key ? (pressed ? C.line : C.card) : 'transparent' })}
+            style={({ pressed }) => ({ width: size, height: size, margin: 8, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: key ? (pressed ? C.line : C.card) : 'transparent' })}
           >
-            <Text style={{ fontSize: 26, color: C.text }}>{key}</Text>
+            {key === '⌫' ? <Icon name="delete" size={28} color={C.text} /> : <Text style={{ fontSize: 26, color: C.text }}>{key}</Text>}
           </Pressable>
         ))}
       </View>
