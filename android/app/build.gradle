@@ -123,6 +123,14 @@ android {
     }
 }
 
+// The server addresses (VITE_*) are written into the JS bundle. As inputs of the task that makes it, a change of them makes a new bundle,
+// so a build needs no clean.
+tasks.configureEach { task ->
+    if (task.name.startsWith("createBundle") && task.name.endsWith("JsAndAssets")) {
+        task.inputs.property("viteEnv", System.getenv().findAll { it.key.startsWith("VITE_") }.sort().toString())
+    }
+}
+
 // rust/opaque is compiled for the same processors as the rest of the app.
 tasks.register("buildRust", Exec) {
     workingDir rootProject.file("..")
