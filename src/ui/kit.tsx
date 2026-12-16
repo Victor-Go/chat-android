@@ -14,6 +14,7 @@ import { avatarUri, OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
 import { appMessages } from '../../chat-front/src/chat/i18nApp'
 import { useLangStore } from '../../chat-front/src/chat/lang'
 import { ApiError } from '../../chat-front/src/chat/net/api'
+import { words } from '../app/words'
 import { badgeOf, useChat } from '../../chat-front/src/chat/store'
 
 export { C }
@@ -23,6 +24,7 @@ export const a = () => appMessages[useLangStore.getState().lang]
 
 /** The web page's text for a failed request. */
 export const errorText = (e: unknown): string => {
+  if (e instanceof ApiError && e.code === 'protocol_unsupported') return words().protocol_unsupported
   const errors = a().errors as Record<string, string>
   return errors[e instanceof ApiError ? e.code : 'internal'] ?? errors.internal
 }
