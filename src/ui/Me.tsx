@@ -157,6 +157,11 @@ function Settings({ onClose }: { onClose: () => void }) {
     void askToNotify()
   }
 
+  // The header's button and the page's own way back are one function: only then does the button slide the page off.
+  const closeSub = () => open('')
+  const closeChoose = () => setChoose('')
+  const closeMenu = () => setMenu(false)
+
   type Option = { label: string; on: boolean; apply: () => void }
   const options: { title: string; items: Option[] } | null =
     choose === 'language'
@@ -190,9 +195,9 @@ function Settings({ onClose }: { onClose: () => void }) {
           </View>
         </ScrollView>
         {options ? (
-          <Overlay animationType="slide" onRequestClose={() => setChoose('')} color={C.bg}>
+          <Overlay animationType="slide" onRequestClose={closeChoose} color={C.bg}>
             <View style={s.screen}>
-              <Header title={options.title} back={() => setChoose('')} />
+              <Header title={options.title} back={closeChoose} />
               <ScrollView contentContainerStyle={s.body}>
                 <View style={s.group}>
           {options.items.map((item) => (
@@ -216,9 +221,9 @@ function Settings({ onClose }: { onClose: () => void }) {
           </Overlay>
         ) : null}
         {menu ? (
-          <Overlay animationType="slide" onRequestClose={() => setMenu(false)} color={C.bg}>
+          <Overlay animationType="slide" onRequestClose={closeMenu} color={C.bg}>
             <View style={s.screen}>
-              <Header title={a.passwordSection} back={() => setMenu(false)} />
+              <Header title={a.passwordSection} back={closeMenu} />
               <ScrollView contentContainerStyle={s.body}>
                 <View style={s.group}>
                   <MenuRow icon="keyRound" color="#8e8e93" title={a.accountPassword} onPress={() => open('account')} />
@@ -231,9 +236,9 @@ function Settings({ onClose }: { onClose: () => void }) {
           </Overlay>
         ) : null}
         {sub === 'code' || sub === 'duress' ? (
-          <Overlay animationType="slide" onRequestClose={() => open('')} color={C.bg}>
+          <Overlay animationType="slide" onRequestClose={closeSub} color={C.bg}>
             <View style={s.screen}>
-              <Header title={sub === 'code' ? a.code.title : a.code.duressTitle} back={() => open('')} />
+              <Header title={sub === 'code' ? a.code.title : a.code.duressTitle} back={closeSub} />
               {setting ? (
                 <Setup onDone={() => open('')} />
               ) : (
@@ -253,9 +258,9 @@ function Settings({ onClose }: { onClose: () => void }) {
           <Button title={a.changeHandle} busy={busy} disabled={!!checkHandle(first)} onPress={() => void run(() => changeHandle(first, () => undefined), () => { show(''); toast(a.handleChanged) })} />
         </Sheet>
         {sub === 'account' ? (
-          <Overlay animationType="slide" onRequestClose={() => open('')} color={C.bg}>
+          <Overlay animationType="slide" onRequestClose={closeSub} color={C.bg}>
           <View style={s.screen}>
-          <Header title={a.accountPassword} back={() => open('')} />
+          <Header title={a.accountPassword} back={closeSub} />
           <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
           <Field keyboard label={a.currentPassword} value={first} secureTextEntry onChangeText={setFirst} />
           <Field keyboard label={a.newPassword} value={second} secureTextEntry onChangeText={setSecond} />

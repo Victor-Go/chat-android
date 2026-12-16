@@ -68,6 +68,14 @@ export function SwipeBack({ onBack, under, enter = true, instant, controller, x:
   back.current = onBack
   const quick = useRef(instant)
   quick.current = instant
+  // `x` can outlive the page (a level's value): once the page is gone it is no longer this page's to move.
+  const mounted = useRef(true)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useLayoutEffect(() => {
     if (!enter) return
@@ -83,9 +91,11 @@ export function SwipeBack({ onBack, under, enter = true, instant, controller, x:
     setMoving(true)
     // On to the edge of the screen, and only then away: it does not jump back for a moment.
     Animated.timing(x, { toValue: wide.current, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => {
+      if (!mounted.current) return
       go()
       // The page is gone by now. If it is not (what it did was not to leave), it comes back.
       setTimeout(() => {
+        if (!mounted.current) return
         x.setValue(0)
         setMoving(false)
       }, 300)
@@ -140,19 +150,19 @@ type Layer = { id: string; node: ReactNode; x: Animated.Value; control: { curren
 export const useLayers = create<{ list: Layer[] }>(() => ({ list: [] }))
 
 /**
- * Where the first page over the screen is: the screen beneath moves with it. Always the same value: a view keeps what a native
- * animation last did to it, so a value that went away with its page (the app locks) would leave the screen pushed aside.
+ * Where the page at each level over the screen is: what is beneath moves with it. Always the same value for a level: a view keeps
+ * what a native animation last did to it, so a value that went away with its page (the app locks) would leave the view pushed aside.
  */
-const firstX = new Animated.Value(100000)
-export const useFirstX = (): Animated.Value => firstX
+const levels: Animated.Value[] = []
+const levelX = (i: number): Animated.Value => (levels[i] ??= new Animated.Value(100000))
+export const useFirstX = (): Animated.Value => levelX(0)
 
 /** A page over the screen. It draws nothing where it is written: its content is shown by `PageLayers`, above everything else. */
 export function PageOverlay({ children, color, onClose }: { children: ReactNode; color: string; onClose: () => void }) {
-  const { width } = useWindowDimensions()
   const id = useRef(Math.random().toString(36).slice(2)).current
   const scope = useRef(Math.random().toString(36).slice(2)).current
   const x = useRef<Animated.Value | null>(null)
-  x.current ??= useLayers.getState().list.length ? new Animated.Value(width) : firstX
+  x.current ??= levelX(useLayers.getState().list.length)
   const at = x.current
   const control = useRef<PageControl | null>(null)
   const node = (
@@ -199,7 +209,7 @@ export function PageLayers() {
     <View style={{ flex: 1 }} pointerEvents="box-none">
       {list.map((l, i) => (
         <View key={l.id} style={StyleSheet.absoluteFill}>
-          <Beneath x={list[i + 1]?.x}>{l.node}</Beneath>
+          <Beneath x={list[i + 1]?.x ?? levelX(i + 1)}>{l.node}</Beneath>
         </View>
       ))}
     </View>
