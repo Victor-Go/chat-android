@@ -1,5 +1,5 @@
 /** One chat: the messages, what can be done with them, and the composer. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { FlatList, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
   addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
@@ -34,13 +34,17 @@ async function askOut(url: string, a: ReturnType<typeof useLang>['a']) {
   if (await confirm({ title: a.linkTitle, body: `${a.linkWarn}\n\n${url}`, yes: a.linkOpen })) void Shell.openLink(url)
 }
 
-function Body({ text, mine, onLink }: { text: string; mine: boolean; onLink: (url: string) => void }) {
+/** `color` mixed with `other`, `share` of it being `color` (CSS color-mix; both are #rrggbb). */
+function mix(color: string, other: string, share: number): string {
+  const at = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16)
+  return `#${[1, 3, 5].map((i) => Math.round(at(color, i) * share + at(other, i) * (1 - share)).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** "> " lines are a box with a bar on its left, tinted from the bubble's own colour, as on the web page. */
+function Body({ text, mine, onLink, onPress, onLongPress }: { text: string; mine: boolean; onLink: (url: string) => void; onPress: () => void; onLongPress: () => void }) {
   const color = mine ? C.mineText : C.text
-  return (
-    <>
-      {splitBlocks(text).map((block, i) => (
-        <Text key={i} style={[{ fontSize: 16, color }, block.quote && { color: mine ? C.mineText : C.dim, fontStyle: 'italic' }]}>
-          {block.quote ? '❝ ' : ''}
+  const line = (block: { text: string }) => (
+        <Text style={{ fontSize: 16, color }}>
           {splitBold(block.text).map((piece, j) => (
             <Text key={j} style={piece.bold ? { fontWeight: '700' } : undefined}>
               {splitLinks(piece.text).map((part, k) =>
@@ -55,8 +59,33 @@ function Body({ text, mine, onLink }: { text: string; mine: boolean; onLink: (ur
             </Text>
           ))}
         </Text>
-      ))}
-    </>
+  )
+  return (
+    <Pressable onPress={onPress} onLongPress={onLongPress}>
+      {splitBlocks(text).map((block, i) =>
+        block.quote ? (
+          <View
+            key={i}
+            style={{
+              backgroundColor: mine ? mix(C.mine, '#0b2a52', 0.78) : mix(C.theirs, '#64748b', 0.9),
+              borderLeftWidth: 3,
+              borderLeftColor: mine ? 'rgba(255,255,255,0.75)' : '#94a3b8',
+              borderTopLeftRadius: 3,
+              borderBottomLeftRadius: 3,
+              borderTopRightRadius: 8,
+              borderBottomRightRadius: 8,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              marginVertical: 3,
+            }}
+          >
+            {line(block)}
+          </View>
+        ) : block.text ? (
+          <View key={i}>{line(block)}</View>
+        ) : null,
+      )}
+    </Pressable>
   )
 }
 
@@ -145,6 +174,8 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
   const [recording, setRecording] = useState<Recording | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [sendingVoice, setSendingVoice] = useState(false)
+  const input = useRef<ComponentRef<typeof TextInput>>(null)
+  const lastTap = useRef<{ id: string; t: number } | null>(null)
   const recordingRef = useRef<Recording | null>(null)
   recordingRef.current = recording
 
@@ -227,11 +258,36 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
   }
   const toggle = (msg: Msg) => setPicked((p) => (!p ? p : p.includes(msg.seq) ? p.filter((x) => x !== msg.seq) : p.length < DELETE_MAX ? [...p, msg.seq] : p))
 
+  const hold = (msg: Msg) => (picked ? toggle(msg) : setMenu(msg))
+  const press = (msg: Msg) => (picked ? toggle(msg) : msg.status === 'failed' ? attempt(() => resendMessage(conv, msg.id)) : undefined)
+  const quote = (message: string) => {
+    const next = quoteInto(text, message)
+    if (next === null) return
+    typed(next)
+    // After the menu has gone: while it is closing, it still holds the focus.
+    setTimeout(() => {
+      input.current?.focus()
+      input.current?.setSelection(next.length, next.length)
+    }, 350)
+  }
+  // Two taps on a message's text quote it, as a double click or double tap does on the web page.
+  const tapText = (msg: Msg, message: string) => {
+    if (picked || msg.status === 'failed' || cannotWrite || recording) return press(msg)
+    const now = Date.now()
+    const last = lastTap.current
+    if (!last || last.id !== msg.id || now - last.t > 350) {
+      lastTap.current = { id: msg.id, t: now }
+      return
+    }
+    lastTap.current = null
+    quote(message)
+  }
+
   const bubble = (msg: Msg) => {
     const p = msg.payload
     if (msg.deleted) return <Text style={s.hint}>{a.messageDeleted}</Text>
     if (!p) return <Text style={s.hint}>{msg.lost === 'destroyed' ? a.undecryptable : a.unverified}</Text>
-    if (p.k === 'text') return <Body text={p.text} mine={msg.mine} onLink={openLink} />
+    if (p.k === 'text') return <Body text={p.text} mine={msg.mine} onLink={openLink} onPress={() => tapText(msg, p.text)} onLongPress={() => hold(msg)} />
     if (p.k === 'voice') {
       const on = playing?.includes(msg.id)
       return (
@@ -281,8 +337,8 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
           <Official msg={msg} />
         ) : (
           <Pressable
-            onPress={() => (picked ? toggle(msg) : msg.status === 'failed' ? attempt(() => resendMessage(conv, msg.id)) : undefined)}
-            onLongPress={() => (picked ? toggle(msg) : setMenu(msg))}
+            onPress={() => press(msg)}
+            onLongPress={() => hold(msg)}
             style={{ flexDirection: 'row', justifyContent: msg.mine ? 'flex-end' : 'flex-start', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chosen ? C.line : 'transparent', gap: 6 }}
           >
             {!msg.mine ? <Avatar userId={msg.senderId} size={32} role={msg.role} /> : null}
@@ -398,6 +454,7 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
           {!filesOff ? <HeaderButton title={a.imagePick} icon="image" onPress={() => void pick()} /> : null}
           {!filesOff ? (sendingVoice ? <HeaderButton title="…" onPress={() => undefined} /> : <HeaderButton title={a.voiceRecord} icon="mic" onPress={() => void startRecording()} />) : null}
           <TextInput
+            ref={input}
             value={text}
             onChangeText={typed}
             onFocus={() => {
@@ -427,9 +484,8 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
             title={w.quote}
             kind="plain"
             onPress={() => {
-              const next = quoteInto(text, (menu.payload as { text: string }).text)
               setMenu(null)
-              if (next !== null) typed(next)
+              quote((menu.payload as { text: string }).text)
             }}
           />
         ) : null}
