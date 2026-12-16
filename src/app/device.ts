@@ -90,19 +90,18 @@ async function unbox(share: string, box: string): Promise<{ userId: string; hand
 
 /**
  * Registers this phone. It takes the ticket of the password sign-in that just happened or, given `by`, the password or a proof of it.
- * A ticket or proof the server no longer takes is answered with `pow_invalid`.
+ * A ticket the server no longer takes is answered with `pow_invalid`. `again`: the codes of a registration there is are being set again.
  */
-export async function enroll(code: string, duress: string | null, days: Days, by?: EnrollBy): Promise<void> {
+export async function enroll(code: string, duress: string | null, days: Days, by?: EnrollBy, again = false): Promise<void> {
   const me = useChat.getState().me
   const mk = masterKey()
   if (!server.api || !me || !mk) throw new ApiError(401, 'unauthorized')
   try {
     const salt = new Uint8Array(randomBytes(16))
-    // New keys end what the codes there are now can do, and a proof is only judged when the request arrives (it may have run out, or
-    // there may be no network). So with a proof the keys there are stay, and a try that fails leaves the old codes working.
-    const keep = by !== undefined && 'proof' in by
+    // New keys end what the codes there are now can do, and the request may still fail (no network). So setting the codes again keeps
+    // the keys there are, and a try that fails leaves the old codes working.
     const r = await enrollDevice(async () => {
-      const signKey = keep ? await Keys.current() : await Keys.create()
+      const signKey = again ? await Keys.current() : await Keys.create()
       const verifier = await valueOf(code, salt, ARGON)
       // Without a duress code the server gets a random value of the same shape.
       const duressVerifier = duress ? await valueOf(duress, salt, ARGON) : toB64(new Uint8Array(randomBytes(32)))

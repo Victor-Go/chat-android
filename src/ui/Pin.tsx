@@ -1,8 +1,7 @@
 /** Setting the two codes after a password sign-in, and entering one of them later. */
-import { proveForDevice } from '../../chat-front/src/chat/client'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
 import { useChat } from '../../chat-front/src/chat/store'
 import { useLang } from '../../chat-front/src/chat/useChat'
 import { codeProblem, pairProblem } from '../app/codes'
@@ -55,8 +54,8 @@ function CodePad({ onKey, onClose }: { onKey: (key: string) => void; onClose: ()
 
 /**
  * The two codes. After a password sign-in this is the whole screen. With `onDone` it is a page of the settings (which has its own header and
- * keyboard) for setting them again: the server checks the account password first, always, and the fields come after that and are saved with
- * the proof it gave. No term is chosen there. Nothing on the page depends on whether there is a duress code now.
+ * keyboard) for setting them again: the account password above the two codes, and one save, whose request is also what the server checks
+ * the password with. No term is chosen there. Nothing on the page depends on whether there is a duress code now.
  */
 export function Setup({ onDone }: { onDone?: () => void }) {
   const w = useWords()
@@ -68,11 +67,10 @@ export function Setup({ onDone }: { onDone?: () => void }) {
   const [days, setDays] = useState<Days>(7)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [active, setActive] = useState<Slot | null>('code')
-  // Not null: the password is asked for (first thing when setting the codes again; else when the sign-in's ticket has run out). What was
-  // typed on this page stays.
-  const [password, setPassword] = useState<string | null>(onDone ? '' : null)
-  const [proof, setProof] = useState<string | null>(null)
+  const [active, setActive] = useState<Slot | null>(onDone ? null : 'code')
+  const [account, setAccount] = useState('')
+  // Not null: the sign-in's ticket has run out and the password is asked for; what was chosen on this page stays.
+  const [password, setPassword] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
   const tops = useRef<Partial<Record<Slot, number>>>({})
   const show = (slot: Slot | null) => {
@@ -89,26 +87,18 @@ export function Setup({ onDone }: { onDone?: () => void }) {
     // A full field hands over to the next one; after the last the keypad goes.
     if (value.length === 5) setActive(active === 'code' ? 'again' : active === 'again' ? 'duress' : active === 'duress' ? 'duressAgain' : null)
   }
+  // One keyboard at a time: the digits' keypad and the password's keyboard.
+  const pick = (slot: Slot) => {
+    const focused = TextInput.State.currentlyFocusedInput()
+    if (focused) TextInput.State.blurTextInput(focused)
+    setActive(slot)
+  }
   const field = (slot: Slot, label: string) => (
-    <Code label={label} value={values[slot][0]} active={active === slot} onPress={() => setActive(slot)} onTop={(y) => (tops.current[slot] = y)} />
+    <Code label={label} value={values[slot][0]} active={active === slot} onPress={() => pick(slot)} onTop={(y) => (tops.current[slot] = y)} />
   )
 
-  const check = async () => {
-    if (busy || !password) return
-    setBusy(true)
-    setError(null)
-    try {
-      setProof(await proveForDevice(password))
-      setPassword(null)
-    } catch (e) {
-      setError(e instanceof ApiError && e.code === 'unauthorized' ? a.wrongPassword : errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const save = async () => {
-    if (busy) return
+    if (busy || (onDone && !account)) return
     const problem = codeProblem(code)
     if (problem) return setError(problem === 'format' ? w.codeFormat : w.codeEasy)
     if (code !== again) return setError(w.codeMismatch)
@@ -123,17 +113,14 @@ export function Setup({ onDone }: { onDone?: () => void }) {
     setActive(null)
     setBusy(true)
     try {
-      await enroll(code, duress || null, days, proof !== null ? { proof } : password !== null ? { password } : undefined)
+      await enroll(code, duress || null, days, onDone ? { password: account } : password !== null ? { password } : undefined, !!onDone)
       if (onDone) onDone()
       else signedIn('main')
     } catch (e) {
-      const refused = (e as { code?: string }).code === 'pow_invalid'
-      if (onDone && refused) {
-        // Two minutes have passed, or a try that got no answer has spent the proof.
-        setProof(null)
-        setPassword('')
-        setError(a.code.proofExpired)
-      } else if (password === null && refused) {
+      const why = e instanceof ApiError ? e.code : null
+      if (onDone && why === 'unauthorized') {
+        setError(a.wrongPassword)
+      } else if (!onDone && password === null && why === 'pow_invalid') {
         // The ticket of the sign-in lasts ten minutes. After that it is the password, without a word about it.
         setPassword('')
       } else setError(errorText(e))
@@ -144,7 +131,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
 
   if (password !== null) {
     const go = () => {
-      if (password && !busy) void (onDone ? check() : save())
+      if (password && !busy) void save()
     }
     return (
       <View style={s.screen}>
@@ -153,9 +140,9 @@ export function Setup({ onDone }: { onDone?: () => void }) {
           <Field keyboard label={m.password} value={password} onChangeText={setPassword} onSubmitEditing={go} secureTextEntry editable={!busy} />
           {error ? <Text style={s.error}>{error}</Text> : null}
           <Button title={w.setupContinue} onPress={go} busy={busy} disabled={!password} />
-          {onDone ? null : <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />}
+          <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />
         </ScrollView>
-        {onDone ? null : <SecureKeyboardHost />}
+        <SecureKeyboardHost />
       </View>
     )
   }
@@ -163,8 +150,10 @@ export function Setup({ onDone }: { onDone?: () => void }) {
   return (
     <View style={s.screen}>
     <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[s.body, { paddingTop: 30 }]} keyboardShouldPersistTaps="handled" onLayout={() => show(active)}>
-      {onDone ? null : <Text style={[s.title, { fontSize: 24 }]}>{w.setupTitle}</Text>}
+      {onDone ? <Field keyboard label={a.accountPassword} value={account} onChangeText={setAccount} onFocus={() => setActive(null)} secureTextEntry editable={!busy} /> : <>
+      <Text style={[s.title, { fontSize: 24 }]}>{w.setupTitle}</Text>
       <Text style={s.hint}>{w.setupHint}</Text>
+      </>}
       {field('code', w.code)}
       {field('again', w.codeAgain)}
       {field('duress', w.duress)}
@@ -182,7 +171,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
       <Text style={s.hint}>{w.daysHint}</Text>
       </>}
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <Button title={w.save} onPress={() => void save()} busy={busy} />
+      <Button title={w.save} onPress={() => void save()} busy={busy} disabled={!!onDone && !account} />
       {onDone ? null : <Button title={a.logout} kind="plain" onPress={() => void lockNow()} />}
     </ScrollView>
     {active ? <CodePad onKey={press} onClose={() => setActive(null)} /> : null}
