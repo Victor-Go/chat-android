@@ -137,7 +137,7 @@ export function SignIn() {
       </SmoothHeight>
     </ScrollView>
     {/* At the foot of the screen, out of the way of the form. */}
-    {busy || typing ? null : <Foot />}
+    {tab === 'up' || busy || typing ? null : <Foot />}
     <SecureKeyboardHost />
     </View>
   )

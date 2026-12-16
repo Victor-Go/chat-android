@@ -89,7 +89,7 @@ async function unbox(share: string, box: string): Promise<{ userId: string; hand
 }
 
 /**
- * Registers this phone. It takes the ticket of the password sign-in that just happened or, given `by`, the password or a proof of it.
+ * Registers this phone. It takes the ticket of the password sign-in that just happened or, given `by`, the password.
  * A ticket the server no longer takes is answered with `pow_invalid`. `again`: the codes of a registration there is are being set again.
  */
 export async function enroll(code: string, duress: string | null, days: Days, by?: EnrollBy, again = false): Promise<void> {

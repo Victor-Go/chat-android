@@ -118,7 +118,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
       else signedIn('main')
     } catch (e) {
       const why = e instanceof ApiError ? e.code : null
-      if (onDone && why === 'unauthorized') {
+      if ((onDone || password !== null) && why === 'unauthorized') {
         setError(a.wrongPassword)
       } else if (!onDone && password === null && why === 'pow_invalid') {
         // The ticket of the sign-in lasts ten minutes. After that it is the password, without a word about it.
