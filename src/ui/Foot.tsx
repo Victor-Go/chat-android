@@ -32,7 +32,7 @@ export function Foot() {
   const close = useCallback(() => setPage(null), [])
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16, alignSelf: 'stretch' }}>
-      <Round icon="download" label={w.updateTitle} onPress={() => setPage('update')} />
+      <Round icon="refreshCw" label={w.updateTitle} onPress={() => setPage('update')} />
       <Round icon="link" label={w.addressTitle} onPress={() => setPage('address')} />
       {page === 'update' ? (
         <PageOverlay color={C.bg} onClose={close}>

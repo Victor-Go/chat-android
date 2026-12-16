@@ -24,7 +24,6 @@ export function SignIn() {
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [invite, setInvite] = useState('')
-  const [shown, setShown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [busy, setBusy] = useState(false)
@@ -107,8 +106,7 @@ export function SignIn() {
       </View>
       <Field keyboard accepts={(c) => sanitizeHandleInput(c) === c} label={m.handle} value={handle} maxLength={HANDLE_MAX} onChangeText={(t) => setHandle(sanitizeHandleInput(t))} editable={!busy} />
       {tab === 'up' ? <Text style={[s.hint, problem && { color: C.danger }]}>{problem && problem !== 'empty' ? m.handleProblem[problem] : m.handleHint}</Text> : null}
-      <Field keyboard label={m.password} value={password} maxLength={PASSWORD_MAX} onChangeText={setPassword} onSubmitEditing={tab === 'in' ? () => void submit() : undefined} secureTextEntry={!shown} editable={!busy} />
-      <Button title={shown ? m.hide : m.show} kind="plain" onPress={() => setShown(!shown)} />
+      <Field keyboard label={m.password} value={password} maxLength={PASSWORD_MAX} onChangeText={setPassword} onSubmitEditing={tab === 'in' ? () => void submit() : undefined} secureTextEntry editable={!busy} />
       {tab === 'up' ? (
         <>
           <View>
@@ -117,7 +115,7 @@ export function SignIn() {
             ))}
           </View>
           {failing.has('chars') ? <Text style={[s.hint, { color: C.danger }]}>{m.badChars(badPasswordChars(password).join(' '))}</Text> : null}
-          <Field keyboard label={m.passwordRepeat} value={repeat} onChangeText={setRepeat} secureTextEntry={!shown} editable={!busy} />
+          <Field keyboard label={m.passwordRepeat} value={repeat} onChangeText={setRepeat} secureTextEntry editable={!busy} />
           <Field keyboard accepts={(c) => sanitizeInvite(c) === c} label={m.inviteCode} value={invite} maxLength={INVITE_MAX} onChangeText={(t) => setInvite(sanitizeInvite(t))} editable={!busy} />
           <Text style={s.hint}>{m.inviteHint}</Text>
           <Text style={[s.hint, { color: C.danger }]}>{m.noRecovery}</Text>
@@ -139,7 +137,7 @@ export function SignIn() {
       </SmoothHeight>
     </ScrollView>
     {/* At the foot of the screen, out of the way of the form. */}
-    {busy || typing ? null : <Foot />}
+    {tab === 'up' || busy || typing ? null : <Foot />}
     <SecureKeyboardHost />
     </View>
   )
