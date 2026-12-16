@@ -87,6 +87,11 @@ class KeysModule(private val context: ReactApplicationContext) : ReactContextBas
         b64(pair.public.encoded)
       }
 
+  /** The public half (SPKI) of the signing key there is. */
+  @ReactMethod
+  fun current(promise: Promise) =
+      run(promise) { b64(store().getCertificate(SIGN).publicKey.encoded) }
+
   @ReactMethod
   fun hmac(data: String, promise: Promise) =
       run(promise) {

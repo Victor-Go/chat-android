@@ -1,4 +1,6 @@
 /** Setting the two codes after a password sign-in, and entering one of them later. */
+import { proveForDevice } from '../../chat-front/src/chat/client'
+import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
 import { useChat } from '../../chat-front/src/chat/store'
@@ -51,7 +53,11 @@ function CodePad({ onKey, onClose }: { onKey: (key: string) => void; onClose: ()
   )
 }
 
-/** After a password sign-in this is the whole screen. With `onDone` it is a page of the settings, which has its own header and keyboard. */
+/**
+ * The two codes. After a password sign-in this is the whole screen. With `onDone` it is a page of the settings (which has its own header and
+ * keyboard) for setting them again: the server checks the account password first, always, and the fields come after that and are saved with
+ * the proof it gave. No term is chosen there. Nothing on the page depends on whether there is a duress code now.
+ */
 export function Setup({ onDone }: { onDone?: () => void }) {
   const w = useWords()
   const { m, a } = useLang()
@@ -63,8 +69,10 @@ export function Setup({ onDone }: { onDone?: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState<Slot | null>('code')
-  // Not null: the sign-in's ticket has run out and the password is asked for; what was chosen on this page stays.
-  const [password, setPassword] = useState<string | null>(null)
+  // Not null: the password is asked for (first thing when setting the codes again; else when the sign-in's ticket has run out). What was
+  // typed on this page stays.
+  const [password, setPassword] = useState<string | null>(onDone ? '' : null)
+  const [proof, setProof] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
   const tops = useRef<Partial<Record<Slot, number>>>({})
   const show = (slot: Slot | null) => {
@@ -85,7 +93,22 @@ export function Setup({ onDone }: { onDone?: () => void }) {
     <Code label={label} value={values[slot][0]} active={active === slot} onPress={() => setActive(slot)} onTop={(y) => (tops.current[slot] = y)} />
   )
 
+  const check = async () => {
+    if (busy || !password) return
+    setBusy(true)
+    setError(null)
+    try {
+      setProof(await proveForDevice(password))
+      setPassword(null)
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'unauthorized' ? a.wrongPassword : errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const save = async () => {
+    if (busy) return
     const problem = codeProblem(code)
     if (problem) return setError(problem === 'format' ? w.codeFormat : w.codeEasy)
     if (code !== again) return setError(w.codeMismatch)
@@ -100,13 +123,20 @@ export function Setup({ onDone }: { onDone?: () => void }) {
     setActive(null)
     setBusy(true)
     try {
-      await enroll(code, duress || null, days, password ?? undefined)
+      await enroll(code, duress || null, days, proof !== null ? { proof } : password !== null ? { password } : undefined)
       if (onDone) onDone()
       else signedIn('main')
     } catch (e) {
-      // The ticket of the sign-in lasts ten minutes. After that it is the password, without a word about it.
-      if (password === null && (e as { code?: string }).code === 'pow_invalid') setPassword('')
-      else setError(errorText(e))
+      const refused = (e as { code?: string }).code === 'pow_invalid'
+      if (onDone && refused) {
+        // Two minutes have passed, or a try that got no answer has spent the proof.
+        setProof(null)
+        setPassword('')
+        setError(a.code.proofExpired)
+      } else if (password === null && refused) {
+        // The ticket of the sign-in lasts ten minutes. After that it is the password, without a word about it.
+        setPassword('')
+      } else setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -114,7 +144,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
 
   if (password !== null) {
     const go = () => {
-      if (password && !busy) void save()
+      if (password && !busy) void (onDone ? check() : save())
     }
     return (
       <View style={s.screen}>
@@ -138,6 +168,7 @@ export function Setup({ onDone }: { onDone?: () => void }) {
       {field('code', w.code)}
       {field('again', w.codeAgain)}
       {field('duress', w.duress)}
+      {onDone ? <Text style={s.hint}>{a.code.form.duressClears}</Text> : null}
       <Text style={s.hint}>{w.duressHint}</Text>
       {duress ? field('duressAgain', w.duressAgain) : null}
       {/* The term is chosen once, after the password sign-in: setting the codes again does not renew it. */}

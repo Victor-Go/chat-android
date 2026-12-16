@@ -23,6 +23,8 @@ export const Audio = NativeModules.ChatAudio as {
 
 export const Keys = NativeModules.ChatKeys as {
   create(): Promise<string>
+  /** The public half of the signing key there is, without making new keys. */
+  current(): Promise<string>
   hmac(data: string): Promise<string>
   sign(text: string): Promise<string>
   seal(plain: string): Promise<string>

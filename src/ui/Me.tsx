@@ -109,11 +109,9 @@ function Settings({ onClose }: { onClose: () => void }) {
   // As on the web page: a row with a > opens a page.
   const [choose, setChoose] = useState<'' | 'language' | 'sound' | 'alerts'>('')
   const [menu, setMenu] = useState(false)
-  const [sub, setSub] = useState<'' | 'account' | 'code' | 'duress'>('')
-  const [setting, setSetting] = useState(false)
+  const [sub, setSub] = useState<'' | 'account' | 'code'>('')
   const open = (p: typeof sub) => {
     show('')
-    setSetting(false)
     setSub(p)
   }
   const [first, setFirst] = useState('')
@@ -228,27 +226,16 @@ function Settings({ onClose }: { onClose: () => void }) {
                 <View style={s.group}>
                   <MenuRow icon="keyRound" color="#8e8e93" title={a.accountPassword} onPress={() => open('account')} />
                   <MenuRow icon="lockKeyhole" color="#ff9500" title={a.code.title} onPress={() => open('code')} />
-                  {/* Says nothing about whether there is a duress code: somebody may be looking on. */}
-                  <MenuRow icon="shieldAlert" color="#ff3b30" title={a.code.duressTitle} onPress={() => open('duress')} />
                 </View>
               </ScrollView>
             </View>
           </Overlay>
         ) : null}
-        {sub === 'code' || sub === 'duress' ? (
+        {sub === 'code' ? (
           <Overlay animationType="slide" onRequestClose={closeSub} color={C.bg}>
             <View style={s.screen}>
-              <Header title={sub === 'code' ? a.code.title : a.code.duressTitle} back={closeSub} />
-              {setting ? (
-                <Setup onDone={() => open('')} />
-              ) : (
-                <ScrollView contentContainerStyle={s.body}>
-                  <View style={s.group}>
-                    <MenuRow icon={sub === 'code' ? 'lockKeyhole' : 'shieldAlert'} color={sub === 'code' ? '#ff9500' : '#ff3b30'} title={sub === 'code' ? a.code.change : a.code.duressSet} onPress={() => setSetting(true)} />
-                  </View>
-                  {sub === 'duress' ? <Text style={s.hint}>{a.code.duressTogether}</Text> : null}
-                </ScrollView>
-              )}
+              <Header title={a.code.title} back={closeSub} />
+              <Setup onDone={() => open('')} />
             </View>
           </Overlay>
         ) : null}
