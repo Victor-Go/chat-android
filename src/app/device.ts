@@ -5,7 +5,7 @@
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { argon2, randomBytes } from 'react-native-quick-crypto'
-import { masterKey, resume, type SessionPayload } from '../../chat-front/src/chat/client'
+import { enrollTicket, masterKey, resume, type SessionPayload } from '../../chat-front/src/chat/client'
 import { ApiError } from '../../chat-front/src/chat/net/api'
 import { useChat } from '../../chat-front/src/chat/store'
 import { solveInWorkers } from '../../chat-front/src/chat/workers/client'
@@ -99,7 +99,8 @@ export async function enroll(code: string, duress: string | null, days: Days): P
     const verifier = await valueOf(code, salt, ARGON)
     // Without a duress code the server gets a random value of the same shape.
     const duressVerifier = duress ? await valueOf(duress, salt, ARGON) : toB64(new Uint8Array(randomBytes(32)))
-    const r = await server.api.request<{ deviceId: string; share: string; expiresAt: number }>('POST', '/auth/device', { signKey, verifier, duressVerifier, days }, { keepSession: true })
+    const ticket = enrollTicket()
+    const r = await server.api.request<{ deviceId: string; share: string; expiresAt: number }>('POST', '/auth/device', { signKey, verifier, duressVerifier, days, ...(ticket ? { enrollTicket: ticket } : {}) }, { keepSession: true })
     const state: Registration = {
       v: 1,
       deviceId: r.deviceId,
