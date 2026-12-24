@@ -53,6 +53,8 @@ interface AdminUser {
   canCall: boolean
   canConference: boolean
   ips: SignIn[]
+  /** The latest unlock with a code; absent when there has been none. */
+  lastUnlock?: SignIn
   actions?: Record<'resetFailures' | 'logout' | 'suspend' | 'contactsBlocked' | 'canCall' | 'canConference' | 'alias' | 'delete', boolean>
 }
 
@@ -159,6 +161,10 @@ function Users({ run }: PageProps) {
             <Text style={s.hint}>{a.manage.state}: {user.duressLocked ? a.manage.duressTag : user.suspended ? a.manage.suspendedState : a.manage.activeState}</Text>
             {user.messageCount !== undefined ? <Text style={s.hint}>{a.manage.messageCountMonth}: {a.usageValue(user.messageCount, user.messageLimit ?? null)}</Text> : null}
             <Text style={s.hint}>{a.manage.fileBytesMonth}: {formatBytes(user.fileBytes ?? 0)}</Text>
+            <Text style={s.hint}>{a.manage.lastUnlock}</Text>
+            <View style={s.group}>
+              {user.lastUnlock ? <SignInRow key={`${user.userId}\nunlock\n${signInKey(user.lastUnlock)}`} record={user.lastUnlock} /> : <Text style={s.hint}>–</Text>}
+            </View>
             <Text style={s.hint}>{a.manage.ips}</Text>
             <View style={s.group}>
               {user.ips.length === 0 ? <Text style={s.hint}>–</Text> : null}
