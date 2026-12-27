@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
-  addNote, changeHandle, changePassword, deleteAccount, editNote, favoriteFullImageUrl, favoriteImageUrl, playFavoriteVoice, refreshUsage, removeFavorite, saveLanguage, setSoundEnabled,
+  addNote, changeHandle, changePassword, deleteAccount, editNote, favoriteFileBytes, favoriteFullImageUrl, favoriteImageUrl, playFavoriteVoice, refreshUsage, removeFavorite, saveLanguage, setSoundEnabled,
 } from '../../chat-front/src/chat/client'
 import { formatBytes } from '../../chat-front/src/chat/format'
 import { useChat, type Favorite } from '../../chat-front/src/chat/store'
@@ -18,7 +18,8 @@ import { Icon } from './icons'
 import { Setup } from './Pin'
 import { touchUpdate } from './updates'
 import { askToNotify, configureAlerts } from '../app/alerts'
-import { Alerts, onNative, Shell } from '../native'
+import { Alerts, Media, onNative, Shell } from '../native'
+import { toStd } from '../platform/bytes'
 import { dateTime } from '../app/dates'
 import { a as appText, attempt, Avatar, Button, C, confirm, errorText, Field, Header, HeaderButton, Name, Overlay, Row, s, Sheet, TitleBadge, toast, MenuRow } from './kit'
 
@@ -31,12 +32,26 @@ function FavoriteRow({ f, onEdit }: { f: Favorite; onEdit: () => void }) {
   useEffect(() => {
     if (f.kind === 'image') void favoriteImageUrl(f).then(setUri)
   }, [f.id])
+  const saveFavorite = async () => {
+    const bytes = await favoriteFileBytes(f)
+    if (!bytes) return toast(a.undecryptable)
+    if (await Media.saveFile(f.text ?? 'file', toStd(bytes))) toast(a.fileSaved)
+  }
   return (
     <View style={[s.group, { padding: 12, gap: 6 }]}>
       <Text style={s.hint}>{f.kind === 'note' ? a.noteTag : `@${f.from}`} · {dateTime(f.time)}</Text>
       {f.text === null ? <Text style={s.hint}>{a.undecryptable}</Text> : f.kind === 'voice' ? (
         <Pressable onPress={() => attempt(() => playFavoriteVoice(f))} onLongPress={stopVoice}>
           <Text style={s.rowText}>▶ {a.voiceShort} {formatDuration(f.ms ?? 0)}</Text>
+        </Pressable>
+      ) : f.kind === 'file' ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={a.fileDownload} onPress={() => attempt(saveFavorite)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon name="fileText" size={28} color={C.text} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowText} numberOfLines={2}>{f.text}</Text>
+            <Text style={s.hint}>{formatBytes(f.size ?? 0)}</Text>
+          </View>
+          <Icon name="download" size={20} color={C.accent} />
         </Pressable>
       ) : f.kind === 'image' ? (
         <Pressable onPress={() => void favoriteFullImageUrl(f).then((u) => (u ? setFull(u) : toast(a.imageFailed)))}>

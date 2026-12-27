@@ -50,7 +50,7 @@ export function MessagePopup() {
     ? (officialText(a, msg.kind, msg.data) ?? (msg.kind === 'card' ? a.cardTitle : a.officialUnknown))
     : p?.k === 'text' ? stripControls(p.text)
     : p?.k === 'voice' ? a.voiceMessage
-    : p?.k === 'image' ? a.imageMessage
+    : p?.k === 'image' ? a.imageMessage : p?.k === 'file' ? `${a.fileMessage} ${p.file.name}`
     : p?.k === 'call'
       ? p.call.outcome === 'answered' ? a.callRecord.answered(formatDuration(p.call.sec * 1000)) : p.call.outcome === 'noanswer' || p.call.outcome === 'cancelled' ? a.callRecord.missed : p.call.outcome === 'declined' ? a.callRecord.declinedByMe : a.callRecord.failed
       : a.undecryptable

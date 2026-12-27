@@ -85,6 +85,10 @@ export const Media = NativeModules.ChatMedia as {
   load(): Promise<{ width: number; height: number }>
   encode(type: string, width: number, height: number, quality: number): Promise<string>
   release(): void
+  /** Any file: a picture is held as after `pick`; anything else comes with its bytes as base64 when it is not over `limit`. Null when nothing was picked. */
+  pickFile(limit: number): Promise<{ name: string; size: number; data?: string; picture?: boolean; type?: string } | null>
+  /** Saves to the place the person chooses; false when they give up. */
+  saveFile(name: string, data: string): Promise<boolean>
 }
 
 /** Pages of our own sites, shown over the app: BrowserModule.kt. */
