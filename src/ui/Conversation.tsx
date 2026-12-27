@@ -2,13 +2,17 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { FlatList, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
-  addFavorite, deleteMessages, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendImage, sendText, sendVoice, startCall,
+  addFavorite, deleteMessages, fileBytes, fullImageUrl, imageUrl, loadOlder, openConversation, playVoiceMessage, requestViaCard, resendMessage, sendFile, sendImage, sendText, sendVoice, startCall,
 } from '../../chat-front/src/chat/client'
 import { OFFICIAL_ID } from '../../chat-front/src/chat/avatar'
+import { EMOJIS } from '../../chat-front/src/chat/emoji'
 import { dayKey } from '../app/dates'
 import { clock, date, dayLine } from '../app/dates'
 import { isPicture, drawSize } from '../../chat-front/src/chat/image'
+import { cleanFileName, FILE_MAX_BYTES } from '../../chat-front/src/chat/attach'
+import { formatBytes } from '../../chat-front/src/chat/format'
 import { errorOf } from '../../chat-front/src/chat/i18nApp'
+import { ApiError } from '../../chat-front/src/chat/net/api'
 import { isOwnSite, splitLinks } from '../../chat-front/src/chat/links'
 import { applyMention, mentionQuery, suggest } from '../../chat-front/src/chat/mentions'
 import { cardStatus, officialText, parseCard } from '../../chat-front/src/chat/official'
@@ -22,12 +26,15 @@ import { foreignKeyboard, stopReminding } from '../app/inputHint'
 import { touched } from '../app/lock'
 import { useWords } from '../app/words'
 import { Browser, Media, onNative, Shell } from '../native'
+import { fromStd, toStd } from '../platform/bytes'
 import { Avatar, attempt, Button, C, confirm, Header, HeaderButton, Name, Overlay, s, Sheet, TitleBadge, toast, Delivery, SwipeBack, SystemCard } from './kit'
 import { record, type Recording } from './recorder'
 import { Icon } from './icons'
 import { ContactInfo, GroupInfo } from './Details'
 
 const noMessages: Msg[] = []
+/** The height of one line of the message box. */
+const LINE = 22
 
 /** A stranger's address: warned of first, then left to the phone's browser. */
 async function askOut(url: string, a: ReturnType<typeof useLang>['a']) {
@@ -108,6 +115,36 @@ function Picture({ conv, msg, onOpen }: { conv: string; msg: Msg; onOpen: () => 
   )
 }
 
+/** A sent file: its name and size. Nothing is fetched before the tap, which downloads it and asks where to save it. */
+function FileCard({ conv, msg }: { conv: string; msg: Msg }) {
+  const { a } = useLang()
+  const [busy, setBusy] = useState(false)
+  if (msg.payload?.k !== 'file') return null
+  const { id, name, size } = msg.payload.file
+  const color = msg.mine ? C.mineText : C.text
+  const save = async () => {
+    setBusy(true)
+    try {
+      const bytes = await fileBytes(conv, msg)
+      if (bytes && (await Media.saveFile(name, toStd(bytes)))) toast(a.fileSaved)
+    } catch (e) {
+      toast(e instanceof ApiError ? errorOf(a, e) : a.fileFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a.fileDownload} disabled={busy || id === ''} onPress={() => void save()} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 220 }}>
+      <Icon name="fileText" size={28} color={color} />
+      <View style={{ flex: 1 }}>
+        <Text style={[s.rowText, { color }]} numberOfLines={2}>{name}</Text>
+        <Text style={{ fontSize: 12, color, opacity: 0.7 }}>{busy ? a.loading : formatBytes(size)}</Text>
+      </View>
+      <Icon name="download" size={20} color={msg.mine ? C.mineAccent : C.accent} />
+    </Pressable>
+  )
+}
+
 function Official({ msg }: { msg: Msg }) {
   const { a, lang } = useLang()
   const skew = useChat((st) => st.clockSkew)
@@ -154,7 +191,7 @@ function Official({ msg }: { msg: Msg }) {
 export function Conversation({ conv, under }: { conv: string; /** The page the chat was opened from: shown beneath while the chat slides away. */ under?: ReactNode }) {
   const { a, lang } = useLang()
   const w = useWords()
-  const { width, height } = useWindowDimensions()
+  const { width, height, fontScale } = useWindowDimensions()
   const contact = useChat((st) => st.contacts.find((c) => c.convId === conv))
   const group = useChat((st) => st.groups.find((g) => g.id === conv))
   const official = useChat((st) => st.official === conv)
@@ -174,6 +211,10 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
   const [recording, setRecording] = useState<Recording | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [sendingVoice, setSendingVoice] = useState(false)
+  // What is open above the input: the row behind "+" (picture, file, voice) or the emoji grid.
+  const [tray, setTray] = useState<'add' | 'emoji' | null>(null)
+  // Where an emoji goes: the input's selection, or the end of the text while it was never touched.
+  const selection = useRef<{ start: number; end: number } | null>(null)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const lastTap = useRef<{ id: string; t: number } | null>(null)
   const recordingRef = useRef<Recording | null>(null)
@@ -212,6 +253,16 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
     setText(next)
     useChat.setState((st) => ({ drafts: { ...st.drafts, [conv]: next } }))
   }
+  // The keyboard neither opens nor closes; Android keeps the cursor's distance from the end, so it lands after the emoji.
+  const insertEmoji = (emoji: string) => {
+    const start = Math.min(selection.current?.start ?? text.length, text.length)
+    const end = Math.min(selection.current?.end ?? text.length, text.length)
+    const next = text.slice(0, start) + emoji + text.slice(end)
+    if (Array.from(next).length > messageMaxChars) return
+    selection.current = { start: start + emoji.length, end: start + emoji.length }
+    setCaret(start + emoji.length)
+    typed(next)
+  }
   const send = () => {
     const body = text
     if (!body.trim()) return
@@ -229,6 +280,25 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
     if (!isPicture(file)) return toast(a.imageUnreadable)
     if (await confirm({ title: a.imageConfirmTitle, yes: a.imageConfirmSend })) attempt(() => sendImage(conv, file as unknown as Blob))
     else Media.release()
+  }
+  const pickFile = async () => {
+    let file: Awaited<ReturnType<typeof Media.pickFile>>
+    try {
+      file = await Media.pickFile(FILE_MAX_BYTES)
+    } catch {
+      return toast(a.fileUnreadable)
+    }
+    if (!file) return
+    // A picture goes as a picture message, as from the picture button.
+    if (file.picture) {
+      if (await confirm({ title: a.imageConfirmTitle, body: cleanFileName(file.name), yes: a.imageConfirmSend })) attempt(() => sendImage(conv, file as unknown as Blob))
+      else Media.release()
+      return
+    }
+    if (file.data === undefined) return toast(a.fileTooBig)
+    if (file.size === 0) return toast(a.fileEmpty)
+    const { name, data } = file
+    if (await confirm({ title: a.fileConfirmTitle, body: `${cleanFileName(name)} · ${formatBytes(file.size)}`, yes: a.imageConfirmSend })) attempt(() => sendFile(conv, name, fromStd(data)))
   }
   async function finishRecording(r: Recording) {
     setRecording(null)
@@ -298,6 +368,7 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
       )
     }
     if (p.k === 'image') return <Picture conv={conv} msg={msg} onOpen={() => void fullImageUrl(conv, msg).then((u) => (u ? setViewing(u) : toast(a.imageFailed)))} />
+    if (p.k === 'file') return <FileCard conv={conv} msg={msg} />
     const c = p.call
     const label =
       c.outcome === 'answered' ? a.callRecord.answered(formatDuration(c.sec * 1000)) : c.outcome === 'noanswer' ? (msg.mine ? a.callRecord.noAnswer : a.callRecord.missed) : c.outcome === 'cancelled' ? (msg.mine ? a.callRecord.cancelled : a.callRecord.missed) : c.outcome === 'declined' ? (msg.mine ? a.callRecord.declinedByThem : a.callRecord.declinedByMe) : a.callRecord.failed
@@ -450,9 +521,32 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
             </View>
           </View>
         ) : null}
+        {tray === 'emoji' ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 6, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
+            {EMOJIS.map((emoji) => (
+              <Pressable key={emoji} accessibilityRole="button" onPress={() => insertEmoji(emoji)} style={{ width: `${100 / 8}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 24 }}>{emoji}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {tray === 'add' && !filesOff ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
+            {(
+              [
+                ['image', a.imageShort, a.imagePick, pick],
+                ['paperclip', a.fileShort, a.filePick, pickFile],
+                ['mic', a.voiceShort, a.voiceRecord, startRecording],
+              ] as const
+            ).map(([icon, label, hint, run]) => (
+              <Pressable key={icon} accessibilityRole="button" accessibilityLabel={hint} onPress={() => { setTray(null); void run() }} style={{ alignItems: 'center', gap: 6, paddingVertical: 8, minWidth: 80 }}>
+                <Icon name={icon} size={26} color={C.accent} />
+                <Text style={{ fontSize: 13, color: C.text }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 8, backgroundColor: C.card }}>
-          {!filesOff ? <HeaderButton title={a.imagePick} icon="image" onPress={() => void pick()} /> : null}
-          {!filesOff ? (sendingVoice ? <HeaderButton title="…" onPress={() => undefined} /> : <HeaderButton title={a.voiceRecord} icon="mic" onPress={() => void startRecording()} />) : null}
           <TextInput
             ref={input}
             value={text}
@@ -462,14 +556,21 @@ export function Conversation({ conv, under }: { conv: string; /** The page the c
               Shell.privateInput()
               if (me) void foreignKeyboard(me.userId).then(setForeign)
             }}
-            onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
+            onPressIn={() => setTray(null)}
+            onSelectionChange={(e) => {
+              selection.current = e.nativeEvent.selection
+              setCaret(e.nativeEvent.selection.end)
+            }}
             placeholder={a.placeholder}
             placeholderTextColor={C.dim}
             multiline
             autoComplete="off"
             importantForAutofill="no"
-            style={[s.input, { flex: 1, maxHeight: 120, backgroundColor: C.bg }]}
+            // Grows with the text up to three lines (and the padding and border around them), then scrolls.
+            style={[s.input, { flex: 1, lineHeight: LINE, maxHeight: 3 * LINE * fontScale + 22, backgroundColor: C.bg }]}
           />
+          <HeaderButton title={a.emoji} icon="smile" onPress={() => setTray((v) => (v === 'emoji' ? null : 'emoji'))} />
+          {!filesOff && (sendingVoice || !text) ? (sendingVoice ? <HeaderButton title="…" onPress={() => undefined} /> : <HeaderButton title={a.more} icon="plus" onPress={() => setTray((v) => (v === 'add' ? null : 'add'))} />) : null}
           <HeaderButton title={a.send} icon="send" onPress={send} />
         </View>
         </>
