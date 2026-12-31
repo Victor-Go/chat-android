@@ -16,6 +16,7 @@ import { ApiError } from '../../chat-front/src/chat/net/api'
 import { isOwnSite, splitLinks } from '../../chat-front/src/chat/links'
 import { applyMention, mentionQuery, suggest } from '../../chat-front/src/chat/mentions'
 import { cardStatus, officialText, parseCard } from '../../chat-front/src/chat/official'
+import { bigEmojiCount } from '../../chat-front/src/chat/bigEmoji'
 import { quoteInto, splitBlocks, splitBold } from '../../chat-front/src/chat/richText'
 import { canDelete, DELETE_MAX, deletionOff, moderatesGroup } from '../../chat-front/src/chat/selection'
 import { contactLabel, nameText, useChat, type Msg } from '../../chat-front/src/chat/store'
@@ -50,8 +51,11 @@ function mix(color: string, other: string, share: number): string {
 /** "> " lines are a box with a bar on its left, tinted from the bubble's own colour, as on the web page. */
 function Body({ text, mine, onLink, onPress, onLongPress }: { text: string; mine: boolean; onLink: (url: string) => void; onPress: () => void; onLongPress: () => void }) {
   const color = mine ? C.mineText : C.text
+  const big = bigEmojiCount(text)
+  // One to three emoji alone are large; the system's font size may enlarge them only so far that three still fit one line of a narrow phone.
+  const size = big ? [48, 40, 34][big - 1] : 16
   const line = (block: { text: string }) => (
-        <Text style={{ fontSize: 16, color }}>
+        <Text style={{ fontSize: size, lineHeight: big ? Math.round(size * 1.25) : undefined, color }} maxFontSizeMultiplier={big ? 1.3 : undefined}>
           {splitBold(block.text).map((piece, j) => (
             <Text key={j} style={piece.bold ? { fontWeight: '700' } : undefined}>
               {splitLinks(piece.text).map((part, k) =>
